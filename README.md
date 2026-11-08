@@ -68,17 +68,21 @@ covers what to check.
 
 ## 1. Parts
 
+Sizes are imperial, with the metric original in parentheses. Two things stay metric
+on purpose: screw names like `M3 x 20` are how the part is sold, not a measurement,
+and layer heights are typed straight into the slicer.
+
 | Part | Notes |
 |---|---|
 | Waveshare **ESP32-S3-Touch-LCD-7B** (Touch version) | Must be the **7B** (1024x600, dimmable). The plain "-7" won't fit the case or the code. |
 | BME280 breakout, 3.3 V, I2C | A BMP280 also works (pressure only). |
 | microSD card, 8-32 GB, FAT32 | Optional: without it, logs go to internal flash (about 3 MB, several years of data). |
-| **90-degree (right-angle) USB-C cable**, 2 m, plus a 5 V 2 A USB adapter | The board's USB-C ports face sideways inside the case, so a straight plug won't fit. |
-| 4 x M3 x 20 screws (pan or socket head) | Display to front tray. |
-| 4 x M3 x 12 screws | Stand to tray (they self-tap into PLA/PETG). |
-| 4 x 10 mm self-adhesive rubber feet | Stop it sliding when tapped. |
-| Ballast: about 150-250 g of steel washers, coins or fishing weights | Goes in the stand's rear well. |
-| Female-female jumper wires, about 15 cm | To extend Waveshare's HY2.0-to-DuPont cable to the sensor pocket. |
+| **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The board's USB-C ports face sideways inside the case, so a straight plug won't fit. |
+| 4 x M3 x 20 screws (pan or socket head), about 3/4 in long | Display to front tray. |
+| 4 x M3 x 12 screws, about 1/2 in long | Stand to tray (they self-tap into PLA/PETG). |
+| 4 x 3/8 in (10 mm) self-adhesive rubber feet | Stop it sliding when tapped. |
+| Ballast: about 5-9 oz (150-250 g) of steel washers, coins or fishing weights | Goes in the stand's rear well. |
+| Female-female jumper wires, about 6 in (15 cm) | To extend Waveshare's HY2.0-to-DuPont cable to the sensor pocket. |
 
 ## 2. Wiring
 
@@ -126,8 +130,8 @@ re-run `python3 case.py` to regenerate them.
 | front_tray | Back face down | No supports needed. 0.2 mm layers, 4 walls, 20 % infill. |
 | stand | Base down | No supports needed. 4 walls, 25 % infill. |
 
-PETG or PLA both work. The tray holds the glass flush on a 3 mm ledge, with 0.35 mm
-clearance. If your printer runs tight, increase `CLEAR` in `case.py`.
+PETG or PLA both work. The tray holds the glass flush on a 1/8 in (3 mm) ledge, with
+0.014 in (0.35 mm) clearance. If your printer runs tight, increase `CLEAR` in `case.py`.
 
 ## 5. Assembly
 

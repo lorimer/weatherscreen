@@ -144,7 +144,8 @@ firmware/src/
   pain.*          pain analysis (plain C++, host-tested)
   trends.*        long-term aggregates (plain C++, host-tested)
   settings.*      NVS-backed settings
-  fonts/ icons/   generated (tools/gen_fonts.sh, tools/gen_icons.py, tools/gen_logo.py)
+  fonts/ icons/   generated (tools/gen_fonts.sh, tools/gen_icons.py, tools/gen_logo.py,
+                  tools/gen_favicon.py -- favicon.h is the web icon, not an LVGL image)
 firmware/test/    test_pain.cpp, test_trends.cpp, host/ (screen renderer), web/ (mock API + Playwright)
 case/case.py      CadQuery: front_tray + stand; --check runs a clearance check vs the STEP
 tools/analyze.py  Python port of the analysis (verified identical output)

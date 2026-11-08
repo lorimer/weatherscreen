@@ -5,6 +5,7 @@
 static const char WEB_PAGE[] = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Old Man Weather</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <style>
 :root{--bg:#F6F3EC;--card:#fff;--ink:#1C1B19;--mut:#5A564E;--rule:#DDD6C8;--blue:#2B5F9E;--red:#B3261E;--org:#A84B0C;--grn:#2F7D4F}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}

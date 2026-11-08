@@ -6,6 +6,7 @@
 
 #include "board.h"
 #include "history.h"
+#include "icons/favicon.h"
 #include "net.h"
 #include "sensor.h"
 #include "settings.h"
@@ -47,6 +48,14 @@ void send_json(const String& j) { server.send(200, "application/json", j); }
 void h_index() {
   if (!auth()) return;
   server.send_P(200, "text/html", WEB_PAGE);
+}
+
+// Deliberately not behind auth(): the browser asks for this before it has credentials,
+// and a 401 here makes some browsers re-prompt on every page load. It is a logo, so
+// there is nothing to protect. Cached for a year since only an OTA can change it.
+void h_favicon() {
+  server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server.send_P(200, "image/x-icon", (const char*)FAVICON_ICO, FAVICON_ICO_LEN);
 }
 
 void h_status() {
@@ -272,6 +281,7 @@ void h_update_upload() {
 void begin() {
   if (started) return;
   server.on("/", HTTP_GET, h_index);
+  server.on("/favicon.ico", HTTP_GET, h_favicon);
   server.on("/api/status", HTTP_GET, h_status);
   server.on("/api/series", HTTP_GET, h_series);
   server.on("/api/range", HTTP_GET, h_range);

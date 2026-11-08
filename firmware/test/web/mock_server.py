@@ -14,6 +14,9 @@ import analyze as A  # same algorithm as the device
 
 page = (HERE.parent.parent / "src" / "web_page.h").read_text()
 PAGE = re.search(r'R"HTML\((.*)\)HTML"', page, re.S).group(1)
+# The device serves this from flash; read the generated source so the mock matches.
+FAVICON = bytes(int(b, 16) for b in re.findall(
+    r"0x([0-9A-F]{2})", (HERE.parent.parent / "src" / "icons" / "favicon.h").read_text()))
 INHG = 0.02953
 OFF = -7 * 3600
 NOW = int(time.time()) // 600 * 600
@@ -132,6 +135,7 @@ class H(BaseHTTPRequestHandler):
                   "/api/profile": lambda: profile(fr, to), "/api/correlation": lambda: correlation(fr, to),
                   "/api/settings": lambda: {"device_name": "oldmanweather-a1b2"}}
         if u.path == "/": return self.send(PAGE, "text/html")
+        if u.path == "/favicon.ico": return self.send(FAVICON, "image/x-icon")
         if u.path in routes: return self.send(json.dumps(routes[u.path]()))
         self.send_response(404); self.end_headers()
 

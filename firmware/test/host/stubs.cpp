@@ -21,6 +21,14 @@ extern "C" uint32_t millis() {
 namespace board {
 void set_backlight(uint8_t) {}
 uint8_t backlight() { return 100; }
+// The renderer draws straight into a buffer, so there is no panel to flip and no card
+// to mount. These exist only to satisfy the linker.
+void set_flipped(bool) {}
+bool mount_sd() { return false; }
+uint64_t sd_total_bytes() { return 0; }
+uint64_t sd_used_bytes() { return 0; }
+uint32_t touches_accepted() { return 0; }
+uint32_t touches_filtered() { return 0; }
 }
 namespace net {
 bool connected() { return true; }

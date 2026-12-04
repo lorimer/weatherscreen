@@ -63,13 +63,13 @@ int main() {
   save("1_main");
 
   // Press "3" and capture the check-mark feedback.
-  pt = {963, 300}; pressed = true; run(120); save("2_main_tap_feedback"); pressed = false; run(1300);
+  pt = {752, 240}; pressed = true; run(120); save("2_main_tap_feedback"); pressed = false; run(1300);
   save("3_main_after_feedback");
 
   ui::show_setup_first_time();
   run(600);
   save("4_setup_wifi_list");
-  tap(400, 130);  // first network
+  tap(313, 104);  // first network
   run(200);
   save("5_setup_wifi_password");
 

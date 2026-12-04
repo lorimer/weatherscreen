@@ -77,8 +77,8 @@ lv_obj_t* page(const char* title, const char* step) {
   lv_obj_t* hdr = row(col);
   lv_obj_set_width(hdr, LV_PCT(100));
   lv_obj_set_flex_align(hdr, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  label(hdr, &atk_b34, col::TEXT, title);
-  label(hdr, &atk_r24, col::MUTED, step);
+  label(hdr, &atk_b27, col::TEXT, title);
+  label(hdr, &atk_r19, col::MUTED, step);
   show(s);
   return col;
 }
@@ -140,21 +140,21 @@ void text_entry(lv_obj_t* col, const char* prompt, const char* initial, const ch
   lv_obj_t* r = row(col, 16);
   lv_obj_set_width(r, LV_PCT(100));
   lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_t* p = label(r, &atk_r24, col::TEXT2, prompt);
-  lv_obj_set_width(p, 280);
+  lv_obj_t* p = label(r, &atk_r19, col::TEXT2, prompt);
+  lv_obj_set_width(p, 219);
   lv_label_set_long_mode(p, LV_LABEL_LONG_WRAP);
   ta = lv_textarea_create(r);
   lv_textarea_set_one_line(ta, true);
   lv_textarea_set_text(ta, initial);
   lv_obj_set_flex_grow(ta, 1);
-  lv_obj_set_height(ta, 60);
-  lv_obj_set_style_text_font(ta, &atk_r30, 0);
+  lv_obj_set_height(ta, 48);
+  lv_obj_set_style_text_font(ta, &atk_r23, 0);
   lv_obj_set_style_border_color(ta, C(col::ACCENT), 0);
   lv_obj_set_style_border_width(ta, 3, 0);
   lv_obj_set_style_radius(ta, 12, 0);
   lv_obj_add_state(ta, LV_STATE_FOCUSED);
 
-  msg = label(col, &atk_b22, col::FALL_C, "");
+  msg = label(col, &atk_b17, col::FALL_C, "");
 
   lv_obj_t* kb = lv_keyboard_create(col);
   lv_obj_remove_event_cb(kb, lv_keyboard_def_event_cb);
@@ -194,9 +194,9 @@ void busy(const char* title, const char* step, const String& text) {
   lv_obj_set_size(mid, LV_PCT(100), 420);
   lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t* sp = lv_spinner_create(mid, 1000, 60);
-  lv_obj_set_size(sp, 90, 90);
+  lv_obj_set_size(sp, 70, 70);
   lv_obj_set_style_arc_color(sp, C(col::ACCENT), LV_PART_INDICATOR);
-  label(mid, &atk_r30, col::TEXT, text.c_str());
+  label(mid, &atk_r23, col::TEXT, text.c_str());
 }
 
 const char* step_label(int n) {
@@ -226,7 +226,7 @@ void scan_poll_cb(lv_timer_t*) {
   if (n == WIFI_SCAN_RUNNING) return;
   stop_poll();
   lv_obj_t* col = page("Connect to Wi-Fi", step_label(1));
-  label(col, &atk_r24, col::TEXT2, "Tap your network:");
+  label(col, &atk_r19, col::TEXT2, "Tap your network:");
   lv_obj_t* list = column(col, 10);
   lv_obj_set_width(list, LV_PCT(100));
   lv_obj_set_flex_grow(list, 1);
@@ -250,21 +250,21 @@ void scan_poll_cb(lv_timer_t*) {
   for (size_t i = 0; i < nets.size() && i < 12; ++i) {
     int rssi = nets[i].first;
     const char* q = rssi > -60 ? "Strong" : rssi > -72 ? "Good" : "Weak";
-    lv_obj_t* b = button(list, "", col::KEY, col::TEXT, &atk_b28, LV_PCT(100), 64);
+    lv_obj_t* b = button(list, "", col::KEY, col::TEXT, &atk_b22, LV_PCT(100), 64);
     lv_obj_t* l = lv_obj_get_child(b, 0);
     lv_label_set_text(l, names[i].c_str());
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 20, 0);
-    lv_obj_t* ql = label(b, &atk_r24, col::MUTED, q);
+    lv_obj_t* ql = label(b, &atk_r19, col::MUTED, q);
     lv_obj_align(ql, LV_ALIGN_RIGHT_MID, -20, 0);
     lv_obj_add_event_cb(b, wifi_pick_cb, LV_EVENT_CLICKED, (void*)names[i].c_str());
   }
-  if (nets.empty()) label(list, &atk_r28, col::TEXT, "No networks found.");
+  if (nets.empty()) label(list, &atk_r22, col::TEXT, "No networks found.");
   lv_obj_t* btns = row(col, 16);
   lv_obj_set_width(btns, LV_PCT(100));
-  lv_obj_t* rs = button(btns, "Scan again", col::KEY_ALT, col::TEXT, &atk_b28, 260, 64);
+  lv_obj_t* rs = button(btns, "Scan again", col::KEY_ALT, col::TEXT, &atk_b22, 260, 64);
   lv_obj_add_event_cb(rs, wifi_rescan_cb, LV_EVENT_CLICKED, nullptr);
   if (!first_time) {
-    lv_obj_t* c = button(btns, "Cancel", col::KEY_ALT, col::TEXT, &atk_b28, 220, 64);
+    lv_obj_t* c = button(btns, "Cancel", col::KEY_ALT, col::TEXT, &atk_b22, 220, 64);
     lv_obj_add_event_cb(c, to_main_cb, LV_EVENT_CLICKED, nullptr);
   }
 }
@@ -357,21 +357,21 @@ void geo_poll_cb(lv_timer_t*) {
     return;
   }
   lv_obj_t* col = page("Location", step_label(2));
-  label(col, &atk_r24, col::TEXT2, "Tap the right place:");
+  label(col, &atk_r19, col::TEXT2, "Tap the right place:");
   lv_obj_t* list = column(col, 10);
   lv_obj_set_width(list, LV_PCT(100));
   lv_obj_set_flex_grow(list, 1);
   lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
   for (size_t i = 0; i < places.size(); ++i) {
-    lv_obj_t* b = button(list, "", col::KEY, col::TEXT, &atk_b28, LV_PCT(100), 64);
+    lv_obj_t* b = button(list, "", col::KEY, col::TEXT, &atk_b22, LV_PCT(100), 64);
     lv_obj_t* l = lv_obj_get_child(b, 0);
     lv_label_set_text(l, places[i].name.c_str());
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 20, 0);
-    lv_obj_t* r = label(b, &atk_r24, col::MUTED, places[i].region.c_str());
+    lv_obj_t* r = label(b, &atk_r19, col::MUTED, places[i].region.c_str());
     lv_obj_align(r, LV_ALIGN_RIGHT_MID, -20, 0);
     lv_obj_add_event_cb(b, place_pick_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
   }
-  lv_obj_t* again = button(col, "Search again", col::KEY_ALT, col::TEXT, &atk_b28, 280, 64);
+  lv_obj_t* again = button(col, "Search again", col::KEY_ALT, col::TEXT, &atk_b22, 280, 64);
   lv_obj_add_event_cb(again, [](lv_event_t*) { loc_search(); }, LV_EVENT_CLICKED, nullptr);
 }
 
@@ -464,26 +464,26 @@ void done_screen() {
   lv_obj_t* body = column(col, 14);
   lv_obj_set_style_pad_top(body, 20, 0);
   String host = settings::hostname();
-  label(body, &atk_r30, col::TEXT, "The station is ready.");
-  label(body, &atk_r28, col::TEXT2, ("Web page:  http://" + host + ".local").c_str());
+  label(body, &atk_r23, col::TEXT, "The station is ready.");
+  label(body, &atk_r22, col::TEXT2, ("Web page:  http://" + host + ".local").c_str());
   clear_live_labels();
-  done_addr = label(body, &atk_r28, col::TEXT2, ("or  http://" + address_text()).c_str());
-  label(body, &atk_r28, col::TEXT2, "User name: admin");
-  label(body, &atk_r24, col::MUTED, "To reopen settings later, hold the date at the top for 10 seconds.");
+  done_addr = label(body, &atk_r22, col::TEXT2, ("or  http://" + address_text()).c_str());
+  label(body, &atk_r22, col::TEXT2, "User name: admin");
+  label(body, &atk_r19, col::MUTED, "To reopen settings later, hold the date at the top for 10 seconds.");
   poll = lv_timer_create(live_info_cb, 1000, nullptr);  // cleared by the next show()
   lv_obj_t* gap = box(col);
-  lv_obj_set_height(gap, 20);
-  lv_obj_t* b = button(col, "Start", col::ACCENT, 0xFFFFFF, &atk_b30, 260, 72);
+  lv_obj_set_height(gap, 16);
+  lv_obj_t* b = button(col, "Start", col::ACCENT, 0xFFFFFF, &atk_b23, 260, 72);
   lv_obj_add_event_cb(b, to_main_cb, LV_EVENT_CLICKED, nullptr);
   first_time = false;
 }
 
 // ---------------------------------------------------------------- maintenance menu
 lv_obj_t* info_line(lv_obj_t* parent, const char* k, const String& v,
-                    const lv_font_t* font = &atk_r24) {
+                    const lv_font_t* font = &atk_r19) {
   lv_obj_t* r = row(parent, 12);
-  lv_obj_t* kl = label(r, &atk_b22, col::MUTED, k);
-  lv_obj_set_width(kl, 200);
+  lv_obj_t* kl = label(r, &atk_b17, col::MUTED, k);
+  lv_obj_set_width(kl, 156);
   return label(r, font, col::TEXT, v.c_str());
 }
 
@@ -492,14 +492,14 @@ lv_obj_t* info_line(lv_obj_t* parent, const char* k, const String& v,
 
 void show_setup_first_time() {
   first_time = true;
-  kb_font = atk_b30;
+  kb_font = atk_b23;
   kb_font.fallback = &lv_font_montserrat_28;
   wifi_list();
 }
 
 void show_maintenance() {
   first_time = false;
-  kb_font = atk_b30;
+  kb_font = atk_b23;
   kb_font.fallback = &lv_font_montserrat_28;
   board::set_backlight(100);
   lv_obj_t* col = page("Maintenance", "Settings");
@@ -508,7 +508,7 @@ void show_maintenance() {
   lv_obj_set_style_pad_top(info, 6, 0);
   clear_live_labels();
   info_line(info, "Device", s.device_name);
-  mi_addr = info_line(info, "IP address", address_text(), &atk_b28);
+  mi_addr = info_line(info, "IP address", address_text(), &atk_b22);
   info_line(info, "Web page", "http://" + settings::hostname() + ".local");
   info_line(info, "User name", "admin");
   mi_wifi = info_line(info, "Wi-Fi", net::connected() ? s.ssid : String("not connected"));
@@ -527,11 +527,11 @@ void show_maintenance() {
   lv_obj_t* btns = row(col, 16);
   lv_obj_set_width(btns, LV_PCT(100));
   lv_obj_set_style_pad_top(btns, 16, 0);
-  lv_obj_t* b1 = button(btns, "Change Wi-Fi", col::KEY_ALT, col::TEXT, &atk_b28, 220, 72);
+  lv_obj_t* b1 = button(btns, "Change Wi-Fi", col::KEY_ALT, col::TEXT, &atk_b22, 220, 72);
   lv_obj_add_event_cb(b1, [](lv_event_t*) { wifi_list(); }, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* b2 = button(btns, "Change location", col::KEY_ALT, col::TEXT, &atk_b28, 260, 72);
+  lv_obj_t* b2 = button(btns, "Change location", col::KEY_ALT, col::TEXT, &atk_b22, 260, 72);
   lv_obj_add_event_cb(b2, [](lv_event_t*) { loc_search(); }, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* b3 = button(btns, "Flip display", col::KEY_ALT, col::TEXT, &atk_b28, 220, 72);
+  lv_obj_t* b3 = button(btns, "Flip display", col::KEY_ALT, col::TEXT, &atk_b22, 220, 72);
   lv_obj_add_event_cb(b3, [](lv_event_t*) {
     auto& st = settings::get();
     st.flip_display = !st.flip_display;
@@ -542,9 +542,9 @@ void show_maintenance() {
   lv_obj_t* btns2 = row(col, 16);
   lv_obj_set_width(btns2, LV_PCT(100));
   lv_obj_set_style_pad_top(btns2, 12, 0);
-  lv_obj_t* b4 = button(btns2, "Restart", col::KEY_ALT, col::TEXT, &atk_b28, 180, 72);
+  lv_obj_t* b4 = button(btns2, "Restart", col::KEY_ALT, col::TEXT, &atk_b22, 180, 72);
   lv_obj_add_event_cb(b4, [](lv_event_t*) { ESP.restart(); }, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* b5 = button(btns2, "Close", col::ACCENT, 0xFFFFFF, &atk_b28, 180, 72);
+  lv_obj_t* b5 = button(btns2, "Close", col::ACCENT, 0xFFFFFF, &atk_b22, 180, 72);
   lv_obj_add_event_cb(b5, to_main_cb, LV_EVENT_CLICKED, nullptr);
 
   if (!idle) idle = lv_timer_create(idle_cb, 1000, nullptr);

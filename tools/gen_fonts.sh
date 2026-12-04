@@ -21,17 +21,21 @@ gen() { # name file size range
 }
 
 echo "Generating fonts into $OUT"
-gen atk_b168 "$BOLD" 168 "0x30-0x39,0x2D,0xB0"
-gen atk_b64  "$BOLD" 64  "0x30-0x39,0x2D,0x2E,0x20"
-gen atk_b48  "$BOLD" 48  "0x30-0x39"
-gen atk_b40  "$BOLD" 40  "$ASCII,$EXTRA"
-gen atk_b34  "$BOLD" 34  "$ASCII,$EXTRA"
-gen atk_b30  "$BOLD" 30  "$ASCII,$EXTRA"
-gen atk_b28  "$BOLD" 28  "$ASCII,$EXTRA"
+# Sizes are the original 1024x600 design scaled by 800/1024 = 0.78125, rounded. Both
+# panels are 7 inch, so equal pixel fractions are equal physical sizes: this keeps the
+# type exactly as large on the glass as the approved mockup had it, which is the whole
+# point for an elderly reader. The names carry the pixel size, so they all changed.
+gen atk_b131 "$BOLD" 131 "0x30-0x39,0x2D,0xB0"
+gen atk_b50  "$BOLD" 50  "0x30-0x39,0x2D,0x2E,0x20"
+gen atk_b38  "$BOLD" 38  "0x30-0x39"
+gen atk_b31  "$BOLD" 31  "$ASCII,$EXTRA"
+gen atk_b27  "$BOLD" 27  "$ASCII,$EXTRA"
+gen atk_b23  "$BOLD" 23  "$ASCII,$EXTRA"
 gen atk_b22  "$BOLD" 22  "$ASCII,$EXTRA"
-gen atk_b20  "$BOLD" 20  "$ASCII,$EXTRA"
-gen atk_r34  "$REG"  34  "$ASCII,$EXTRA"
-gen atk_r30  "$REG"  30  "$ASCII,$EXTRA"
-gen atk_r28  "$REG"  28  "$ASCII,$EXTRA"
-gen atk_r24  "$REG"  24  "$ASCII,$EXTRA"
-gen atk_r20  "$REG"  20  "$ASCII,$EXTRA"
+gen atk_b17  "$BOLD" 17  "$ASCII,$EXTRA"
+gen atk_b16  "$BOLD" 16  "$ASCII,$EXTRA"
+gen atk_r27  "$REG"  27  "$ASCII,$EXTRA"
+gen atk_r23  "$REG"  23  "$ASCII,$EXTRA"
+gen atk_r22  "$REG"  22  "$ASCII,$EXTRA"
+gen atk_r19  "$REG"  19  "$ASCII,$EXTRA"
+gen atk_r16  "$REG"  16  "$ASCII,$EXTRA"

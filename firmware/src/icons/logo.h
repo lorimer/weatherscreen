@@ -2,4 +2,4 @@
 #pragma once
 #include <lvgl.h>
 
-extern const lv_img_dsc_t ic_logo_320;
+extern const lv_img_dsc_t ic_logo_250;

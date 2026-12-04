@@ -52,9 +52,9 @@ void update_overlay() {
     lv_obj_set_style_bg_color(overlay, C(col::BG), 0);
     lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
     lv_obj_add_flag(overlay, LV_OBJ_FLAG_CLICKABLE);  // swallow taps
-    lv_obj_t* l = label(overlay, &atk_b40, col::TEXT, "Updating software...");
+    lv_obj_t* l = label(overlay, &atk_b31, col::TEXT, "Updating software...");
     lv_obj_align(l, LV_ALIGN_CENTER, 0, -20);
-    lv_obj_t* l2 = label(overlay, &atk_r28, col::MUTED, "This takes about a minute. Please leave it plugged in.");
+    lv_obj_t* l2 = label(overlay, &atk_r22, col::MUTED, "This takes about a minute. Please leave it plugged in.");
     lv_obj_align(l2, LV_ALIGN_CENTER, 0, 36);
     board::set_backlight(100);
   } else if (!on && overlay) {

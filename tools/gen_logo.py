@@ -23,7 +23,7 @@ CLOUD = (0xF6, 0xF3, 0xEC)
 INK = (0x1C, 0x1B, 0x19)      # col::TEXT
 MOUSTACHE = (0x5A, 0x56, 0x4E)  # col::MUTED
 
-SIZE = 320   # on-screen size, as the artboard uses
+SIZE = 250   # the artboard's 320, scaled by 800/1024 for this panel
 SS = 4       # supersampling factor
 VB = 240.0   # the artwork's viewBox
 OUT = Path(__file__).resolve().parent.parent / "firmware" / "src" / "icons"
@@ -146,6 +146,6 @@ def emit(images):
 
 if __name__ == "__main__":
     mark = make_mark(SIZE)
-    emit([("ic_logo_320", mark)])
+    emit([(f"ic_logo_{SIZE}", mark)])
     mark.save(Path(__file__).resolve().parent / "logo_preview.png")
     print(f"wrote {OUT/'logo.c'} ({SIZE}x{SIZE}, {SIZE*SIZE*2} bytes) and logo_preview.png")

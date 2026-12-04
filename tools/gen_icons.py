@@ -161,12 +161,13 @@ if __name__ == "__main__":
     imgs = []
     preview = Image.new("RGB", (len(names) * 140, 140 + 72 + 40), BG)
     for i, n in enumerate(names):
-        big, small = make(n, 132), make(n, 64)
-        imgs += [(f"ic_{n}_132", big), (f"ic_{n}_64", small)]
+        # 132 and 64 on the 1024x600 design, scaled by 800/1024 for this panel.
+        big, small = make(n, 104), make(n, 50)
+        imgs += [(f"ic_{n}_104", big), (f"ic_{n}_50", small)]
         preview.paste(big, (i * 140 + 4, 4))
         preview.paste(small, (i * 140 + 38, 144))
     for j, n in enumerate(["arrow_down", "arrow_up", "arrow_right"]):
-        a = make(n, 28)
+        a = make(n, 22)
         imgs.append((f"ic_{n}", a))
         preview.paste(a, (j * 40 + 4, 220))
     emit(imgs)

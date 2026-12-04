@@ -1,7 +1,7 @@
 // Boot screen: the Old Man Weather mark, then the wordmark on its bar.
 //
 // The artwork is the approved boot artboard (Claude Design canvas "Old Man Weather -
-// Logo", project/Boot.dc.html): a 320 px mark centred above a 132 px black bar holding
+// Logo", project/Boot.dc.html): a 250 px mark centred above a 103 px black bar holding
 // the wordmark. The artboard is a still; the reveal below is ours.
 //
 // It is deliberately short and calm -- it is the first thing the user sees every time
@@ -16,8 +16,8 @@ namespace ui {
 namespace detail {
 namespace {
 
-constexpr int BAR_H = 132;        // the artboard's wordmark bar
-constexpr int MARK = 320;         // the artboard's mark size
+constexpr int BAR_H = 103;        // the artboard's 132, scaled by 800/1024
+constexpr int MARK = 250;         // the artboard's 320, scaled by 800/1024
 constexpr uint32_t T_MARK = 650;  // the mark fades and settles
 constexpr uint32_t T_BAR_IN = 350, T_BAR = 500;
 constexpr uint32_t T_WORD_IN = 620, T_WORD = 380;
@@ -61,7 +61,7 @@ void show_boot(void (*done)()) {
 
   // The mark, centred in the space above the bar.
   lv_obj_t* mark = lv_img_create(boot_scr);
-  lv_img_set_src(mark, &ic_logo_320);
+  lv_img_set_src(mark, &ic_logo_250);
   lv_obj_set_style_transform_pivot_x(mark, MARK / 2, 0);
   lv_obj_set_style_transform_pivot_y(mark, MARK / 2, 0);
   lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, (lcd::H - BAR_H - MARK) / 2);
@@ -75,8 +75,8 @@ void show_boot(void (*done)()) {
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_set_pos(bar, 0, lcd::H);
 
-  lv_obj_t* word = label(bar, &atk_b64, col::BG, "OLD MAN WEATHER");
-  lv_obj_set_style_text_letter_space(word, 12, 0);
+  lv_obj_t* word = label(bar, &atk_b50, col::BG, "OLD MAN WEATHER");
+  lv_obj_set_style_text_letter_space(word, 9, 0);
   lv_obj_align(word, LV_ALIGN_CENTER, 6, 0);  // the tracking adds a gap on the right
   lv_obj_set_style_opa(word, LV_OPA_TRANSP, 0);
 

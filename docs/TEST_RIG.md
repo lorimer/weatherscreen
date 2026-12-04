@@ -14,9 +14,10 @@ This matters more than the rig does, so it is stated first:
   of the firmware only through public APIs production already has: it seeds by writing
   rows with `storage::append_pain()` and restarting, so `history::begin()` loads them
   on boot, which is why `history` needs no back door.
-- The single piece of shared code the rig's existence adds is `board::has_sd_slot()`,
-  which this board answers false to because its SD pins are the LCD bus. It is
-  **7 bytes** in the station image.
+- The rig now adds **no** shared code at all. It used to cost 7 bytes for a
+  `board::has_sd_slot()` that only it needed; the CrowPanel port replaced that with
+  `board::mount_sd()`/`sd_fs()`, which production wanted anyway because the two product
+  boards wire their card slots differently. The rig answers false to all of it.
 - Checked, not assumed: the station ELF contains no symbol and the station binary no
   string from either rig file.
 

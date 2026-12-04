@@ -42,7 +42,7 @@ gesture: tap a number.
 The screenshots are rendered on a PC from the real firmware UI code, using sample data
 (see `firmware/test/host`).
 
-**Hardware:** Waveshare ESP32-S3-Touch-LCD-7B (1024x600), a BME280, a microSD card and a
+**Hardware:** Elecrow CrowPanel ESP32 HMI 7.0" (800x480), a BME280, a microSD card and a
 USB-C power supply. The parts list is in section 1 below.
 
 ## Repository layout
@@ -51,18 +51,23 @@ USB-C power supply. The parts list is in section 1 below.
 firmware/   PlatformIO project (Arduino-ESP32 3.3 + LVGL 8.3)
 case/       Parametric CadQuery case: front tray + stand (STL/STEP in case/out)
 tools/      analyze.py (re-run the analysis on a PC), font/icon/logo generators
-docs/       Screenshots rendered from the real UI code, case previews, the bring-up rig
+docs/       Screenshots rendered from the real UI code, case previews, the bring-up
+            rig, and the flash budget (why there is no OTA)
 ```
 
 Status: the firmware compiles and its analysis code passes unit tests; the screens were
 rendered on a PC from the real UI code (see `docs/`); the case was checked for
-collisions against Waveshare's STEP model. The firmware has also been run on real
+collisions against Elecrow's STEP model. The firmware has also been run on real
 ESP32-S3 hardware, on a smaller bring-up board (see `docs/TEST_RIG.md`), which is what
 caught two faults the off-device checks had all passed over.
 
-**It has not run on the Waveshare 7B itself.** Nothing about that panel, its touch
-controller, the SD slot or the BME280 is verified. The checklist under "First power-on"
-covers what to check.
+**It has not run on the CrowPanel itself.** The pins, panel timing, touch reset
+sequence and card wiring all come from Elecrow's own example code and their STEP model,
+but nothing about this panel, its touch controller, the SD slot or the BME280 is
+verified on hardware. The checklist under "First power-on" covers what to check.
+
+Note that this board has **4 MB of flash and therefore no over-the-air update**. See
+`docs/FLASH_BUDGET.md`.
 
 ---
 
@@ -74,30 +79,31 @@ and layer heights are typed straight into the slicer.
 
 | Part | Notes |
 |---|---|
-| Waveshare **ESP32-S3-Touch-LCD-7B** (Touch version) | Must be the **7B** (1024x600, dimmable). The plain "-7" won't fit the case or the code. |
+| **Elecrow CrowPanel ESP32 HMI 7.0"** (module DIS08070H) | 800x480, capacitive touch, ESP32-S3-WROOM-1-N4R8. Sold with an acrylic case, which this design replaces. |
 | BME280 breakout, 3.3 V, I2C | A BMP280 also works (pressure only). |
 | microSD card, 8-32 GB, FAT32 | Optional: without it, logs go to internal flash (about 3 MB, several years of data). |
-| **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The board's USB-C ports face sideways inside the case, so a straight plug won't fit. |
-| 4 x M3 x 20 screws (pan or socket head), about 3/4 in long | Display to front tray. |
+| **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The USB-C port faces sideways out of the **left** edge inside the case, so a straight plug won't fit. |
+| 4 x M3 x 6 screws (pan or socket head), about 1/4 in long | Board to front tray, from behind. **Not longer**: there is only 3 mm of material in front of the board, and a longer screw pushes through the bezel. |
 | 4 x M3 x 12 screws, about 1/2 in long | Stand to tray (they self-tap into PLA/PETG). |
+| Optional: 4 x M3 heat-set inserts, 4 mm | Better than self-tapping if the unit will be opened often. See `case/case.py`. |
 | 4 x 3/8 in (10 mm) self-adhesive rubber feet | Stop it sliding when tapped. |
 | Ballast: about 5-9 oz (150-250 g) of steel washers, coins or fishing weights | Goes in the stand's rear well. |
 | Female-female jumper wires, about 6 in (15 cm) | To extend Waveshare's HY2.0-to-DuPont cable to the sensor pocket. |
 
 ## 2. Wiring
 
-BME280 to the board's **I2C** HY2.0 header (labelled on the board; it sits on the left
-when you look at the screen from the front):
+BME280 to the board's **I2C** HY2.0 header. On this board the HY2.0 headers are along
+the **top** edge, and the I2C one is the middle of the three:
 
 | Board I2C | BME280 |
 |---|---|
 | 3V3 | VIN / VCC |
 | GND | GND |
-| SDA (GPIO 8) | SDA |
-| SCL (GPIO 9) | SCL |
+| SDA (GPIO 19) | SDA |
+| SCL (GPIO 20) | SCL |
 
-The touch controller and IO expander share this bus. The BME280 can be at address
-0x76 or 0x77; the firmware finds it automatically.
+The GT911 touch controller (0x5D) and the PCA9557 reset expander (0x18) share this
+bus. The BME280 can be at address 0x76 or 0x77; the firmware finds it automatically.
 
 ## 3. Build and flash
 
@@ -109,15 +115,17 @@ pio run -t upload            # first flash over USB
 pio device monitor           # serial log, 115200
 ```
 
-`pio run` with no `-e` builds the product target (`station`). The other environments are
-`station_ota` (the same firmware, flashed over the network) and `tdisplay` (a bring-up
-board, not a product target -- see section 9).
+`pio run` with no `-e` builds the product target (`station`, the CrowPanel). The others
+are `waveshare` (the ESP32-S3-Touch-LCD-7B this project was originally designed for,
+which still builds), `waveshare_ota`, and `tdisplay` (a bring-up board, not a product
+target -- see section 9).
 
-Later updates can go over Wi-Fi/VPN from the web page (Data & updates → Firmware
-update, upload `.pio/build/station/firmware.bin`), or with
-`pio run -e station_ota -t upload` after setting the host and password in
-`platformio.ini`. If a new firmware crashes within its first minute, the station rolls
-back to the previous version on its own.
+**There is no over-the-air update on this board.** It has 4 MB of flash and OTA needs
+room for two copies of the firmware; the app is 338 KB too big for that. Updates go
+over USB. `docs/FLASH_BUDGET.md` has the numbers and what it would cost to buy OTA
+back. (On the Waveshare, with 16 MB, OTA and automatic rollback both work: upload
+`.pio/build/waveshare/firmware.bin` from the web page, or
+`pio run -e waveshare_ota -t upload`.)
 
 ## 4. Print the case
 
@@ -135,13 +143,16 @@ PETG or PLA both work. The tray holds the glass flush on a 1/8 in (3 mm) ledge, 
 
 ## 5. Assembly
 
-1. Put the SD card in, then plug the right-angle USB-C cable into the board's right-hand
-   port, angled toward the back. Plug the HY2.0 cable into the I2C header.
+1. Put the SD card in (it inserts from the **bottom** edge), then plug the right-angle
+   USB-C cable into the board's **left-hand** port, angled toward the back. Plug the
+   HY2.0 cable into the I2C header on the top edge.
 2. Thread both cables out through the tray's rear opening (the USB cable goes out
    through the side slot), then lay the display face-down into the tray. The glass drops
    onto the ledge.
-3. Screw the 4 x M3 x 20 screws through the back into the display frame. Snug them only,
-   since they pull the glass onto the ledge.
+3. Screw the 4 x M3 x 6 screws from the back, through the board's corner holes, into
+   the tray's bosses. Snug them only: they pull the display onto the locating lip, and
+   there is 3 mm of material behind the bezel, so a longer screw comes through the
+   front.
 4. Fix the BME280 in the stand's vented rear-left pocket (a dab of hot glue on the
    edge, not over the sensor) and run its wires into the stand.
 5. Screw the stand to the tray with the 4 x M3 x 12 screws. Run the USB cable out through
@@ -168,8 +179,8 @@ The code has not run on real hardware yet, so check these the first time:
 
 If the picture or touch is mirrored or upside down, the panel timing and pins are in
 `firmware/src/config.h` and the touch mapping is in `board.cpp` (`touch_read_cb`).
-If the case's screw holes don't line up, your board is rotated relative to Waveshare's
-model. Set `TABS` in `case/case.py` to the mirrored X values and re-export.
+If the case's screw holes don't line up, your board is rotated relative to Elecrow's
+model. Set `MOUNT_HOLES` in `case/case.py` to the mirrored X values and re-export.
 
 ## 7. Day-to-day maintenance (remote)
 
@@ -228,8 +239,8 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
 - `firmware/test/test_trends.cpp`: tests for the long-term aggregates (same build line, add `../src/trends.cpp`).
 - `firmware/test/web/mock_server.py`: serves the real web page with 14 months of synthetic data (`python3 mock_server.py`, then open http://localhost:8765). `shoot.py` takes Playwright screenshots of it.
 - `firmware/test/host/build.sh`: renders the real screens to PNG on a PC (after one `pio run`), for checking layout changes without hardware.
-- **Bring-up rig** (`pio run -e tdisplay -t upload`): runs this firmware on a LilyGO T-Display-S3, so it can be exercised on real silicon before the 7B arrives. It is not a product target and cannot become one: its board layer and serial console are excluded from every other environment and guarded by `#ifdef BOARD_TDISPLAY_S3`, and no production file branches on that macro. The whole of it costs the station firmware 7 bytes -- one `board::has_sd_slot()`. See `docs/TEST_RIG.md`.
+- **Bring-up rig** (`pio run -e tdisplay -t upload`): runs this firmware on a LilyGO T-Display-S3, so it can be exercised on real silicon. It is not a product target and cannot become one: its board layer and serial console are excluded from every other environment and guarded by `#ifdef BOARD_TDISPLAY_S3`, and no production file branches on that macro. It now costs the station firmware nothing at all: the board API it shares, `board::mount_sd()` and friends, is API production needed anyway. See `docs/TEST_RIG.md`.
 - Fonts: Atkinson Hyperlegible (Braille Institute, SIL OFL), regenerated with `tools/gen_fonts.sh`; weather icons with `tools/gen_icons.py`; the boot logo with `tools/gen_logo.py`; the web interface's
   browser-tab icon with `tools/gen_favicon.py`, which reuses the boot mark so the two cannot drift.
-- Board details (pins, timing, IO expander at 0x24, inverted backlight PWM) come from Waveshare's examples: github.com/waveshareteam/ESP32-S3-Touch-LCD-7B.
+- Board details (RGB pins, 15 MHz panel timing, GT911 at 0x5D, PCA9557 reset expander at 0x18, SPI card slot) come from Elecrow's V3.0 example: github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480. The Waveshare equivalents, kept for `env:waveshare`, come from github.com/waveshareteam/ESP32-S3-Touch-LCD-7B.
 - Weather and geocoding come from Open-Meteo (free, no key). HTTPS certificates aren't pinned, because the data is public and pinning breaks when certificates rotate.

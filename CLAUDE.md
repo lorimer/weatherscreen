@@ -9,10 +9,13 @@ whoever (human or AI) continues development.
 **Old Man Weather** (the name, used everywhere: the boot screen, the web page, the HTTP
 auth realm and the default device name `oldmanweather-xxxx`).
 
-A 7" ESP32-S3 tabletop weather station for an **elderly family member**. It shows the
-internet forecast, logs barometric pressure, and lets him log pain (1-5) with one tap,
-so pain can be correlated with pressure changes. Family members maintain it remotely
-(web UI + OTA over VPN), so nobody has to visit.
+A 7" ESP32-S3 tabletop weather station for an **elderly family member**. Built on the
+**Elecrow CrowPanel ESP32 HMI 7.0"** (800x480) since 2026-12-04; see "The board changed".
+It shows the internet forecast, logs barometric pressure, and lets him log pain (1-5)
+with one tap, so pain can be correlated with pressure changes. Family members maintain
+it remotely over VPN through the web UI -- but **firmware updates on this board need
+USB**, because its 4 MB of flash has no room for OTA. That is a live problem against
+the stated requirement, not a settled design: `docs/FLASH_BUDGET.md`.
 
 Spec doc (Claude Docs artifact, may be out of date in small details):
 https://claude.ai/artifact/SgFygNMMvvXpWQ6WgSL6Pc
@@ -24,17 +27,17 @@ Direction A (cloud gent) is the chosen one; its Boot artboard is exported to
 
 ## Status (as of v1.2.0, 2026-11-07)
 
-- **Never run on the Waveshare 7B yet**, but no longer never run at all. `env:tdisplay`
-  brings the firmware up on a LilyGO T-Display-S3 (a 320x170 panel), with the real
-  1024x600 UI rendered into a PSRAM canvas and shown scaled. See docs/TEST_RIG.md, and
-  "What the hardware bring-up found" below for what it caught.
+- **Never run on the CrowPanel yet** (nor on the Waveshare), but no longer never run at
+  all. `env:tdisplay` brings the firmware up on a LilyGO T-Display-S3 (a 320x170 panel),
+  with the real UI rendered into a PSRAM canvas and shown scaled. See docs/TEST_RIG.md,
+  and "What the hardware bring-up found" below for what it caught.
 - That rig cannot weigh down the product, and this is a constraint to keep: no
-  production file branches on `BOARD_TDISPLAY_S3`, the rig's two files are excluded by
-  `build_src_filter`, and the only shared code it adds is `board::has_sd_slot()`, 7
-  bytes in the station image. If the rig ever needs something from production code,
-  add a public API production would want anyway -- do not add a hook.
+  production file branches on `BOARD_TDISPLAY_S3` and the rig's two files are excluded
+  by `build_src_filter`. It now costs production nothing at all -- the shared API it
+  needs, `board::mount_sd()` and friends, is API production wanted anyway. If the rig
+  ever needs something more, add a public API production would want -- not a hook.
 - Verified off-device:
-  - the firmware compiles (PlatformIO, about 39 % of the 6.25 MB app slot);
+  - the firmware compiles (PlatformIO, 71 % of the CrowPanel's 3 MB app slot);
   - the analysis has host unit tests (`test_pain.cpp`, `test_trends.cpp`), and the
     Python port in `tools/analyze.py` matches the C++ exactly;
   - the screens were rendered from the real LVGL code on a PC (`firmware/test/host`);
@@ -62,9 +65,11 @@ missed a dead network path and a visibly broken graph.
 
 **Hardware**
 - ESP32-based, cheap, available on Amazon, a 7"+ display for older eyes.
-- Chosen board: **Waveshare ESP32-S3-Touch-LCD-7B** (1024x600 IPS, GT911 touch, dimmable
-  backlight). The user picked the 7B for its resolution. The plain "-7" (800x480) is NOT
-  compatible.
+- Originally **Waveshare ESP32-S3-Touch-LCD-7B** (1024x600), picked for its resolution.
+  Supply problems made it unobtainable, so the product board is now the **Elecrow
+  CrowPanel ESP32 HMI 7.0"** (800x480). The Waveshare still builds as `env:waveshare`.
+  The resolution the user originally wanted is therefore NOT what shipped -- the layout
+  was rescaled, not redesigned, so the type is the same physical size on the glass.
 - Sensor: BME280 (BMP280 works too). microSD for logs. USB-C power.
 
 **Usability is the #1 priority**
@@ -125,8 +130,11 @@ missed a dead network path and a visibly broken graph.
 firmware/src/
   main.cpp        setup/loop; watchdog 30 s; marks the OTA image valid after 60 s (rollback)
   config.h        pins, panel timing, IO-expander bits, colours (match the mockup)
-  board.*         I2C (Wire on 8/9), IO expander, RGB panel (esp_lcd), GT911 touch +
-                  invisible touch filter, LVGL glue, backlight, 180-degree flip
+  board.h         the board API every board layer implements
+  board_crowpanel.cpp  THE PRODUCT BOARD: Elecrow CrowPanel 7.0" (env station)
+  board.cpp       Waveshare 7B (env waveshare), kept building in case one turns up
+  gt911.*         GT911 register access + the invisible touch filter, shared by both
+                  (only the reset sequence differs, and that stays per board)
   board_tdisplay.cpp, testrig.cpp   bring-up rig only (env tdisplay, never production)
   ui.*            routing, sunrise/sunset dimming, OTA overlay
   ui_boot.cpp     boot screen: the Old Man Weather mark, then the wordmark bar
@@ -187,7 +195,48 @@ loop must hold `board::lvgl_lock()`.
 `hours=` also accepted), `/export/pain.csv|pressure.csv|daily.csv?from=&to=`,
 `/update` (POST multipart firmware).
 
-## Hardware facts (from Waveshare's 7B repo: github.com/waveshareteam/ESP32-S3-Touch-LCD-7B)
+## The board changed (2026-12-04)
+
+The Waveshare 7B could not be sourced. The product is now the **Elecrow CrowPanel ESP32
+HMI 7.0"**, module DIS08070H. What that cost, and what to know:
+
+- **800x480, not 1024x600.** The approved layout was scaled by 800/1024 rather than
+  redesigned. Both panels are 7 inch, so equal pixel fractions are equal physical sizes
+  and the type is as large on the glass as the mockup had it. Columns are
+  468 + 2 + 233 + 2 + 95. Fonts, icons and the boot mark were regenerated at the new
+  sizes; the font names carry their pixel size, so they all changed.
+- **4 MB of flash, not 16 MB. There is no OTA.** The app is 338 KB too big for a
+  two-slot layout. This breaks the explicit "family members maintain it remotely"
+  requirement and is NOT settled -- see `docs/FLASH_BUDGET.md` for the numbers and the
+  three levers that would buy OTA back. Do not quietly pick one.
+- **The card slot is SPI**, not SDMMC behind an expander, so `board::has_sd_slot()` and
+  `board::sd_cs_high()` became `board::mount_sd()`/`sd_fs()`/`sd_total_bytes()`/
+  `sd_used_bytes()`. storage.cpp no longer knows how any slot is wired.
+- **USB-C is on the LEFT edge**, and the second port on the bottom. The card inserts
+  from the bottom edge. The HY2.0 headers (I2C for the BME280) are along the top.
+
+## Hardware facts: Elecrow CrowPanel 7.0" (from github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480)
+- ESP32-S3-WROOM-1-N4R8: 4 MB flash, 8 MB octal PSRAM. Partition table
+  `partitions_4mb.csv`, one 3 MB app slot, which is what Elecrow themselves ship.
+- 800x480 RGB565, EK9716BD3 + EK73002ACGB, 15 MHz pixel clock, `pclk_active_neg = 1`.
+  Pins in `config.h`.
+- I2C SDA 19 / SCL 20, shared by the GT911 (0x5D), the PCA9557 (0x18) and the I2C
+  header. **The PCA9557 is a stock expander, not Waveshare's CH32V003**: config register
+  0x03 where a 1 bit is an INPUT, output register 0x01. IO0 is the shared LCD + touch
+  reset, IO1 is the touch interrupt, held low across the rising edge of reset so the
+  GT911 answers at 0x5D instead of 0x14. Elecrow added this in their V3.0 revision to
+  stop touch failing at power-on; the delays are load-bearing.
+- Backlight is plain PWM on GPIO 2 and is **not** inverted, unlike the Waveshare.
+- TF card on SPI: SCK 12, MOSI 11, MISO 13, CS 10.
+- Mechanical, measured from their STEP with `case.py --check`, not from the outline
+  drawing: display module 164.86 x 100.55 with **square corners**, PCB 181 x 104, four
+  3.2 mm holes on a 174 x 97 grid at x = +/-87, deepest part 10.93 mm behind the glass.
+  **Their STEP has the module and the PCB interpenetrating** -- they did not cut the
+  board where the display sits -- so do not trust the module's 6.35 mm as clearance.
+  The board has no threaded tabs, so the screws come from behind into bosses that fill
+  the empty space in FRONT of the board at x = +/-87.
+
+## Hardware facts: Waveshare 7B (env waveshare) (github.com/waveshareteam/ESP32-S3-Touch-LCD-7B)
 - RGB pins, 30 MHz pclk, porches: see `config.h`. I2C SDA 8 / SCL 9. GT911 at 0x5D
   (reset with INT low). Touch INT on GPIO 4.
 - **IO expander is a CH32V003 at 0x24** (not the CH422G of the older 7"):
@@ -212,9 +261,10 @@ loop must hold `board::lvgl_lock()`.
 
 ```bash
 # Firmware (pioarduino platform = Arduino-ESP32 3.3.x / IDF 5.5)
-cd firmware && pio run                  # build
+cd firmware && pio run                  # build the product (CrowPanel)
 pio run -t upload && pio device monitor # flash over USB
-pio run -e station_ota -t upload        # OTA (set upload_port + --auth in platformio.ini)
+pio run -e waveshare                    # the 1024x600 board, still supported
+pio run -e waveshare_ota -t upload      # OTA -- Waveshare only; the CrowPanel has no OTA
 
 # Host tests
 cd firmware/test
@@ -229,7 +279,9 @@ python3 firmware/test/web/mock_server.py 8765   # open http://localhost:8765
 python3 firmware/test/web/shoot.py http://127.0.0.1:8765/ /tmp/shots   # Playwright screenshots
 
 # Case
-cd case && pip install cadquery && python3 case.py [--check path/to/ESP32-S3-Touch-LCD-7B.stp]
+cd case && pip install cadquery && python3 case.py [--check path/to/CrowPanel_7.0.stp]
+# CadQuery needs Python <= 3.13 (no OCP wheels for 3.14); this machine uses ~/.venvs/cq.
+# The STEP is in Elecrow's repo under "3D file/".
 python3 render_preview.py               # preview PNGs (trimesh + matplotlib)
 
 # Analysis on exported CSVs
@@ -263,6 +315,8 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
   GitHub URLs in platformio.ini (LVGL v8.3.11, ArduinoJson v7.4.2). That works anywhere.
 
 ## Open items / ideas not done
+- [ ] **Decide the OTA question** (`docs/FLASH_BUDGET.md`). This is the one open item
+      that contradicts a stated requirement.
 - [ ] First hardware bring-up (README §6 checklist): orientation, touch mapping,
       backlight PWM direction, SD mount, BME280 address, the GT911 address sequence.
 - [ ] Confirm which HY2.0 header is I2C on the real board; label it in the README.
@@ -270,6 +324,5 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
       counts as one vote by design. Revisit with real data (parameters are adjustable
       in the web Settings).
 - [ ] Maybe: a snap-on rear cover for the stand; a heat-set-insert option in case.py.
-- [ ] Maybe: a favicon (the browser shows a harmless 404).
 - [ ] The web server is synchronous. Long `/api/correlation` ranges (a year) may block
       the net task for a second or two; fine, but watch the WDT if ranges grow.

@@ -43,16 +43,18 @@ The screenshots are rendered on a PC from the real firmware UI code, using sampl
 (see `firmware/test/host`).
 
 **Hardware:** Elecrow CrowPanel ESP32 HMI 7.0" (800x480), a BME280, a microSD card and a
-USB-C power supply. The parts list is in section 1 below.
+USB-C power supply. The parts list is in section 1 below. The card is **required**: the
+fonts and artwork live on it, not in the firmware. See `docs/SDCARD.md`.
 
 ## Repository layout
 
 ```
 firmware/   PlatformIO project (Arduino-ESP32 3.3 + LVGL 8.3)
 case/       Parametric CadQuery case: front tray + stand (STL/STEP in case/out)
-tools/      analyze.py (re-run the analysis on a PC), font/icon/logo generators
+tools/      analyze.py (re-run the analysis on a PC), font/icon/logo generators,
+            gen_assets.sh and sdcard.sh (write the SD card)
 docs/       Screenshots rendered from the real UI code, case previews, the bring-up
-            rig, and the flash budget (why there is no OTA)
+            rig, what goes on the SD card, and the flash budget
 ```
 
 Status: the firmware compiles and its analysis code passes unit tests; the screens were
@@ -66,8 +68,10 @@ sequence and card wiring all come from Elecrow's own example code and their STEP
 but nothing about this panel, its touch controller, the SD slot or the BME280 is
 verified on hardware. The checklist under "First power-on" covers what to check.
 
-Note that this board has **4 MB of flash and therefore no over-the-air update**. See
-`docs/FLASH_BUDGET.md`.
+This board has only 4 MB of flash, against the 16 MB the project was designed around.
+The fonts and artwork are therefore read off the microSD card rather than compiled in,
+which leaves room for two app slots -- so over-the-air updates with automatic rollback
+do work. `docs/SDCARD.md` and `docs/FLASH_BUDGET.md` cover both halves of that.
 
 ---
 
@@ -81,7 +85,7 @@ and layer heights are typed straight into the slicer.
 |---|---|
 | **Elecrow CrowPanel ESP32 HMI 7.0"** (module DIS08070H) | 800x480, capacitive touch, ESP32-S3-WROOM-1-N4R8. Sold with an acrylic case, which this design replaces. |
 | BME280 breakout, 3.3 V, I2C | A BMP280 also works (pressure only). |
-| microSD card, 8-32 GB, FAT32 | Optional: without it, logs go to internal flash (about 3 MB, several years of data). |
+| microSD card, 8-32 GB, FAT32 | **Required.** It holds the fonts and artwork as well as the logs -- without it the station boots and answers on the network, but the screen only shows a diagnostic. Not exFAT. See `docs/SDCARD.md`. |
 | **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The USB-C port faces sideways out of the **left** edge inside the case, so a straight plug won't fit. |
 | 4 x M3 x 6 screws (pan or socket head), about 1/4 in long | Board to front tray, from behind. **Not longer**: there is only 3 mm of material in front of the board, and a longer screw pushes through the bezel. |
 | 4 x M3 x 12 screws, about 1/2 in long | Stand to tray (they self-tap into PLA/PETG). |
@@ -113,19 +117,29 @@ cd firmware
 pio run                      # build the station firmware
 pio run -t upload            # first flash over USB
 pio device monitor           # serial log, 115200
+cd .. && tools/sdcard.sh /media/you/CARD   # write the card for this build
 ```
 
-`pio run` with no `-e` builds the product target (`station`, the CrowPanel). The others
-are `waveshare` (the ESP32-S3-Touch-LCD-7B this project was originally designed for,
-which still builds), `waveshare_ota`, and `tdisplay` (a bring-up board, not a product
-target -- see section 9).
+The card has to match the build: the firmware checks the size and CRC32 of every asset
+and puts up a diagnostic rather than drawing with the wrong one. `firmware/assets` is
+committed, so writing a card needs nothing but `tools/sdcard.sh` -- Node, Pillow and
+the Atkinson TTFs are only needed to *change* the assets (`tools/gen_assets.sh`).
 
-**There is no over-the-air update on this board.** It has 4 MB of flash and OTA needs
-room for two copies of the firmware; the app is 338 KB too big for that. Updates go
-over USB. `docs/FLASH_BUDGET.md` has the numbers and what it would cost to buy OTA
-back. (On the Waveshare, with 16 MB, OTA and automatic rollback both work: upload
-`.pio/build/waveshare/firmware.bin` from the web page, or
-`pio run -e waveshare_ota -t upload`.)
+`pio run` with no `-e` builds the product target (`station`, the CrowPanel). The others
+are `station_ota` (the same image, pushed over the VPN), `waveshare` and
+`waveshare_ota` (the ESP32-S3-Touch-LCD-7B this project was originally designed for,
+which still builds), and `tdisplay` (a bring-up board, not a product target -- see
+section 9).
+
+**Updating later is over the air.** Upload `.pio/build/station/firmware.bin` from the
+web page, or `pio run -e station_ota -t upload` with the hostname and maintenance
+password set in `platformio.ini`. A new image goes into the spare app slot and is kept
+on probation for its first minute; if it crashes in that time the bootloader returns to
+the one that was running. The app is 1.71 MB of a 1.97 MB slot, so there is room --
+`docs/FLASH_BUDGET.md` says where it went and what is left.
+
+Changing the fonts or artwork means the card has to be rewritten at the same time, and
+the unit has to be reachable in person to do it. An ordinary code change does not.
 
 ## 4. Print the case
 
@@ -169,16 +183,21 @@ password** (8+ characters). The final screen shows the web address.
 
 The code has not run on real hardware yet, so check these the first time:
 
+- [ ] The boot screen appears at all. If instead you get **Memory card problem**, the
+      card is missing, not FAT32, or was written for a different build -- the message
+      names the file. Re-run `tools/sdcard.sh`. Nothing else below will work until this
+      does, because the screens have no fonts without it.
 - [ ] Picture is right-side up and the colours look right (blue pressure line, red pain line).
 - [ ] Touch lands where you tap (tap "1" and the "1" button shows a check mark).
 - [ ] The date, time and forecast match your phone.
-- [ ] The web page loads at `http://<name>.local` or the IP, user `admin`.
+- [ ] The web page loads at `http://<name>.local` or the IP, user `admin`, and its
+      Overview shows **Screen assets: ok**.
 - [ ] After 10 minutes, the web page Overview shows the sensor (BME280) with a recent reading.
 - [ ] Brightness drops after sunset.
 - [ ] Holding the date at the top for 10 seconds opens Maintenance, and it closes itself after 3 minutes.
 
 If the picture or touch is mirrored or upside down, the panel timing and pins are in
-`firmware/src/config.h` and the touch mapping is in `board.cpp` (`touch_read_cb`).
+`firmware/src/config.h` and the touch mapping is in `gt911.cpp`.
 If the case's screw holes don't line up, your board is rotated relative to Elecrow's
 model. Set `MOUNT_HOLES` in `case/case.py` to the mirrored X values and re-export.
 
@@ -203,7 +222,11 @@ The web page (user `admin`, maintenance password) has four tabs:
   - Pain by time of day, a month-by-month table, and daily values downloadable for
     the selected range.
 - **Settings**: device name, location, brightness, Wi-Fi, password, and analysis parameters.
-- **Data & updates**: CSV downloads, firmware upload, restart.
+- **Data & updates**: CSV downloads, firmware upload, restart. An upload goes into the
+  spare app slot and rolls itself back if it crashes in its first minute.
+
+One limit worth knowing: an update that changes the fonts or artwork also needs the SD
+card rewritten, which cannot be done remotely. Ordinary code changes can.
 
 If Wi-Fi is lost for 30 minutes, the station also starts its own hotspot (named after
 the device, password = maintenance password). Someone on site can then reach the web
@@ -238,9 +261,11 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
 - `firmware/test/test_pain.cpp`: analysis unit tests (`g++ -std=c++17 -I../src test_pain.cpp ../src/pain.cpp && ./a.out`).
 - `firmware/test/test_trends.cpp`: tests for the long-term aggregates (same build line, add `../src/trends.cpp`).
 - `firmware/test/web/mock_server.py`: serves the real web page with 14 months of synthetic data (`python3 mock_server.py`, then open http://localhost:8765). `shoot.py` takes Playwright screenshots of it.
-- `firmware/test/host/build.sh`: renders the real screens to PNG on a PC (after one `pio run`), for checking layout changes without hardware.
+- `firmware/test/host/build.sh`: renders the real screens to PNG on a PC (after one `pio run`), for checking layout changes without hardware. It loads the fonts and artwork from `firmware/assets` through the firmware's own loader, and pins every font's line height, so a card written at the wrong sizes fails here rather than on the glass.
 - **Bring-up rig** (`pio run -e tdisplay -t upload`): runs this firmware on a LilyGO T-Display-S3, so it can be exercised on real silicon. It is not a product target and cannot become one: its board layer and serial console are excluded from every other environment and guarded by `#ifdef BOARD_TDISPLAY_S3`, and no production file branches on that macro. It now costs the station firmware nothing at all: the board API it shares, `board::mount_sd()` and friends, is API production needed anyway. See `docs/TEST_RIG.md`.
 - Fonts: Atkinson Hyperlegible (Braille Institute, SIL OFL), regenerated with `tools/gen_fonts.sh`; weather icons with `tools/gen_icons.py`; the boot logo with `tools/gen_logo.py`; the web interface's
   browser-tab icon with `tools/gen_favicon.py`, which reuses the boot mark so the two cannot drift.
+  `tools/gen_assets.sh` runs all of those and then `tools/gen_manifest.py`, which must come last.
+  Everything but the favicon ends up on the SD card rather than in the firmware -- `docs/SDCARD.md`.
 - Board details (RGB pins, 15 MHz panel timing, GT911 at 0x5D, PCA9557 reset expander at 0x18, SPI card slot) come from Elecrow's V3.0 example: github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480. The Waveshare equivalents, kept for `env:waveshare`, come from github.com/waveshareteam/ESP32-S3-Touch-LCD-7B.
 - Weather and geocoding come from Open-Meteo (free, no key). HTTPS certificates aren't pinned, because the data is public and pinning breaks when certificates rotate.

@@ -13,9 +13,9 @@ A 7" ESP32-S3 tabletop weather station for an **elderly family member**. Built o
 **Elecrow CrowPanel ESP32 HMI 7.0"** (800x480) since 2026-12-04; see "The board changed".
 It shows the internet forecast, logs barometric pressure, and lets him log pain (1-5)
 with one tap, so pain can be correlated with pressure changes. Family members maintain
-it remotely over VPN through the web UI -- but **firmware updates on this board need
-USB**, because its 4 MB of flash has no room for OTA. That is a live problem against
-the stated requirement, not a settled design: `docs/FLASH_BUDGET.md`.
+it remotely over VPN through the web UI, **including firmware updates**: the fonts and
+artwork were moved onto the microSD card to leave room for two app slots on this
+board's 4 MB. `docs/SDCARD.md`, `docs/FLASH_BUDGET.md`.
 
 Spec doc (Claude Docs artifact, may be out of date in small details):
 https://claude.ai/artifact/SgFygNMMvvXpWQ6WgSL6Pc
@@ -140,20 +140,29 @@ firmware/src/
   ui_boot.cpp     boot screen: the Old Man Weather mark, then the wordmark bar
   ui_main.cpp     main screen (the layout above); pain buttons fire on PRESSED
   ui_setup.cpp    first-time wizard, maintenance menu, custom on-screen keyboard
+  ui_fault.cpp    the screen shown when the card's assets cannot be loaded; drawn with
+                  LVGL's built-in Montserrat, never with the assets it is reporting on
   ui_common.h     LVGL helpers
+  assets.*        the fonts and images, loaded from /assets on the card at boot; the one
+                  list of what must be there is the X-macro in assets.h
+  assets_fs.*     LVGL fs driver 'S' over storage (test/host/lv_fs_host.cpp is the other
+                  implementation, so the host renderer uses the real loader)
+  assets_manifest.h  generated: size + CRC32 of every asset, checked before use
   net.*           core-0 task: Wi-Fi (+ AP fallback after 30 min offline), NTP, weather
                   schedule, sensor sampling, analysis refresh, mDNS, ArduinoOTA, web
   web.*           WebServer on :80, Basic auth user "admin"; API + firmware upload
   web_page.h      the single-page web UI (self-contained SVG charts, no CDN)
   weather.*       Open-Meteo forecast + geocoding (HTTPS, setInsecure on purpose)
   sensor.*        minimal BME280/BMP280 driver (0x76/0x77) + sea-level reduction
-  storage.*       append-only CSVs on SD (SDMMC 1-bit), LittleFS fallback
+  storage.*       append-only CSVs on the card (SPI), small LittleFS fallback
   history.*       thread-safe data store; snapshot for the UI; JSON for the web API
   pain.*          pain analysis (plain C++, host-tested)
   trends.*        long-term aggregates (plain C++, host-tested)
   settings.*      NVS-backed settings
-  fonts/ icons/   generated (tools/gen_fonts.sh, tools/gen_icons.py, tools/gen_logo.py,
-                  tools/gen_favicon.py -- favicon.h is the web icon, not an LVGL image)
+  favicon.h       generated (tools/gen_favicon.py); the only generated asset still in
+                  flash, because the web UI has to work with no card
+firmware/assets/  what goes on the card: 14 .font + 24 .img, committed so a card can be
+                  written without Node or Pillow (tools/gen_assets.sh, tools/sdcard.sh)
 firmware/test/    test_pain.cpp, test_trends.cpp, host/ (screen renderer), web/ (mock API + Playwright)
 case/case.py      CadQuery: front_tray + stand; --check runs a clearance check vs the STEP
 tools/analyze.py  Python port of the analysis (verified identical output)
@@ -205,10 +214,16 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
   and the type is as large on the glass as the mockup had it. Columns are
   468 + 2 + 233 + 2 + 95. Fonts, icons and the boot mark were regenerated at the new
   sizes; the font names carry their pixel size, so they all changed.
-- **4 MB of flash, not 16 MB. There is no OTA.** The app is 338 KB too big for a
-  two-slot layout. This breaks the explicit "family members maintain it remotely"
-  requirement and is NOT settled -- see `docs/FLASH_BUDGET.md` for the numbers and the
-  three levers that would buy OTA back. Do not quietly pick one.
+- **4 MB of flash, not 16 MB**, which is why the fonts and artwork are on the card
+  (2026-12-04, at the user's instruction). The app went 2,246,882 -> 1,705,666 and
+  `partitions_4mb.csv` went back to two 1,966,080 slots, so OTA with rollback works.
+  13 % headroom. The next lever, if it is ever needed, is `lv_font_montserrat_48`:
+  98 KB for one check-mark glyph. `docs/FLASH_BUDGET.md` sets out both ways to remove
+  it and what each costs.
+- **The card is required**, and the firmware refuses one that does not match the build
+  (size + CRC32 per file) rather than drawing with the wrong font. Changing any asset
+  means reflashing and rewriting the card together -- an OTA alone will not do it.
+  `docs/SDCARD.md`.
 - **The card slot is SPI**, not SDMMC behind an expander, so `board::has_sd_slot()` and
   `board::sd_cs_high()` became `board::mount_sd()`/`sd_fs()`/`sd_total_bytes()`/
   `sd_used_bytes()`. storage.cpp no longer knows how any slot is wired.
@@ -217,7 +232,7 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
 
 ## Hardware facts: Elecrow CrowPanel 7.0" (from github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480)
 - ESP32-S3-WROOM-1-N4R8: 4 MB flash, 8 MB octal PSRAM. Partition table
-  `partitions_4mb.csv`, one 3 MB app slot, which is what Elecrow themselves ship.
+  `partitions_4mb.csv`: two 1,966,080 app slots, 128 KB LittleFS, 64 KB core dump.
 - 800x480 RGB565, EK9716BD3 + EK73002ACGB, 15 MHz pixel clock, `pclk_active_neg = 1`.
   Pins in `config.h`.
 - I2C SDA 19 / SCL 20, shared by the GT911 (0x5D), the PCA9557 (0x18) and the I2C
@@ -264,7 +279,12 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
 cd firmware && pio run                  # build the product (CrowPanel)
 pio run -t upload && pio device monitor # flash over USB
 pio run -e waveshare                    # the 1024x600 board, still supported
-pio run -e waveshare_ota -t upload      # OTA -- Waveshare only; the CrowPanel has no OTA
+pio run -e station_ota -t upload        # OTA over the VPN (set host + password first)
+pio run -e waveshare                    # and its own _ota variant
+
+# The SD card, which must match the build
+tools/gen_assets.sh                     # regenerate fonts/icons/logo, then the manifest
+tools/sdcard.sh /media/you/CARD         # write it; --check verifies without writing
 
 # Host tests
 cd firmware/test
@@ -315,10 +335,10 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
   GitHub URLs in platformio.ini (LVGL v8.3.11, ArduinoJson v7.4.2). That works anywhere.
 
 ## Open items / ideas not done
-- [ ] **Decide the OTA question** (`docs/FLASH_BUDGET.md`). This is the one open item
-      that contradicts a stated requirement.
 - [ ] First hardware bring-up (README §6 checklist): orientation, touch mapping,
       backlight PWM direction, SD mount, BME280 address, the GT911 address sequence.
+      Asset loading is now part of this: `lv_font_load` off the card into PSRAM has
+      only been exercised on the host renderer, never on the device.
 - [ ] Confirm which HY2.0 header is I2C on the real board; label it in the README.
 - [ ] Maybe: the trend reacts slowly to a quick burst of high scores, because a burst
       counts as one vote by design. Revisit with real data (parameters are adjustable

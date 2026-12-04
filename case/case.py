@@ -28,32 +28,60 @@ from pathlib import Path
 import cadquery as cq
 
 # ----------------------------------------------------------------------------- display
-GLASS_W, GLASS_H, GLASS_R, GLASS_T = 192.96, 110.76, 7.88, 1.0
-# Rear of the display behind the glass border (LCD module incl. frame), local coords
-MODULE = dict(x0=-84.4, x1=81.1, y0=-47.5, y1=50.8)
-# Threaded M3 tabs on the display frame (back face 8.5 mm behind the glass front)
-TABS = [(-64.59, -33.81), (-64.59, 31.85), (61.61, -33.81), (61.61, 31.85)]
-TAB_Z = -8.5
-DEEPEST_PART_Z = -18.4          # tallest connectors on the board
-PCB = dict(x0=-50.9, x1=55.1, y0=-47.2, y1=25.8)
-USB_PORTS = [(55.0, -11.5), (55.0, 3.6)]   # right edge of the board, opening faces +X
-SD_SLOT = dict(x0=28.2, x1=44.3, y_top=25.7)  # card inserts downward from the top edge
-HEADERS_X = (-50.4, -45.4)       # HY2.0 sensor/I2C headers on the left
+# Elecrow CrowPanel ESP32 HMI 7.0" (DIS08070H). Every number below was measured from
+# Elecrow's own STEP assembly (3D file/3D_File_CrowPanel_7.0-ESP32_HMI-3.0.stp) with
+# --check, not read off the outline drawing, whose dimensions are ambiguous about
+# whether the mounting holes clear the glass. They do: the holes are at x = +/-87 and
+# the display module stops at +/-82.43.
+#
+# The module is a bonded glass + metal frame 6.35 mm thick, with square corners -- no
+# corner radius, unlike the Waveshare's R7.88.
+GLASS_W, GLASS_H, GLASS_R, GLASS_T = 164.86, 100.55, 0.0, 6.35
+# Rear of the display module behind the glass border, local coords
+MODULE = dict(x0=-82.43, x1=82.43, y0=-50.27, y1=50.27)
+# Four plain 3.2 mm holes through the PCB on a 174 x 97 grid. Unlike the Waveshare,
+# these are NOT threaded frame tabs: nothing on this board takes a thread, so the
+# screws come in from the back, through the PCB, and self-tap into bosses in the tray.
+MOUNT_HOLES = [(-87.0, -48.21), (-87.0, 48.79), (87.0, -48.21), (87.0, 48.79)]
+PCB = dict(x0=-90.5, x1=90.5, y0=-51.71, y1=52.29)
+PCB_FRONT_Z = -3.8              # the face the board is clamped against
+PCB_BACK_Z = -7.4
+DEEPEST_PART_Z = -10.93         # tallest connectors, with Elecrow's acrylic spacers ignored
+# Connectors, by the edge they face. USB-C is on the LEFT edge here, not the right.
+USB_PORTS = [dict(edge="left", x0=-90.11, x1=-81.41, y0=-32.68, y1=-24.68),
+             dict(edge="bottom", x0=41.06, x1=49.06, y0=-51.53, y1=-42.83)]
+# HY2.0 headers (I2C for the BME280, UART, GPIO) all sit along the TOP edge.
+HEADERS = [(-17.86, -5.86), (14.14, 26.14), (46.14, 58.14)]
+HEADERS_Y = 51.99
+SD_SLOT = dict(x0=-63.61, x1=-52.61, y_bottom=-54.10)  # card inserts from the bottom edge
 
 # ----------------------------------------------------------------------------- case
 CLEAR = 0.35        # gap around the glass
 WALL = 4.0          # side wall
 LEDGE = 3.0         # glass rests on this ledge (inside the black border)
-LEDGE_Z = -(GLASS_T + 0.05)
-INNER_DEPTH = 28.0  # glass front to inside of back wall
+# How deep the locating lip reaches behind the glass front. NOT the module thickness:
+# in Elecrow's STEP the display module and the PCB interpenetrate (their model does not
+# cut the board where the module sits), so a lip set to the module's 6.35 mm reaches
+# 2.55 mm into the PCB and collides with it. The module is only about 3 mm proud of the
+# board anyway, and it is the four screws through the PCB that actually hold it -- the
+# lip only locates it and keeps the front faces flush.
+LEDGE_Z = -3.0
+INNER_DEPTH = 20.0  # glass front to inside of back wall (deepest part is -10.93)
 BACK_T = 3.0
 EDGE_CHAMFER = 1.0
 
-SCREW_LEN = 20.0            # M3 x 20 into the display tabs
-TAB_ENGAGE = 1.7            # thread length in the tab
-STANDOFF_GAP = 0.3          # standoff stops short so screws pull the glass onto the ledge
-STANDOFF_D = 8.0
-STANDOFF_TIP_D = 6.0        # narrower last 3 mm near the display frame
+# How the board is held. The display module stops at x = +/-82.43 but the PCB runs to
+# +/-90.5, so at the mounting holes (x = +/-87) the space in FRONT of the board is
+# empty. The bosses fill exactly that space and the screws come from behind, through
+# the PCB, into them -- tightening pulls the module forward onto the locating lip.
+#
+# That space is only PCB_FRONT_Z..0 deep, so thread engagement is about 3 mm. Four M3
+# in PETG will hold a 300 g assembly, but heat-set inserts are the better answer if the
+# unit will be opened often; see FRONT_SKIN.
+FRONT_SKIN = 0.8            # material left in front of the pilot hole, never broken through
+SCREW_LEN = 6.0             # M3 x 6: 3.6 mm of PCB plus 2.4 mm into the boss
+BOARD_BOSS_D = 8.0
+BOARD_PILOT_D = 2.7         # self-tapping pilot for M3 in PLA/PETG
 SCREW_CLEAR_D = 3.4
 HEAD_D = 6.4
 
@@ -69,16 +97,26 @@ CHEEK_T = 5.0
 
 OUT = Path(__file__).resolve().parent / "out"
 
-OUTER_W = GLASS_W + 2 * (CLEAR + WALL)
-OUTER_H = GLASS_H + 2 * (CLEAR + WALL)
-OUTER_R = GLASS_R + CLEAR + WALL
+# The PCB is wider than the display module here (181 vs 164.86), so the shell is sized
+# by the board, not the glass. Sizing it by the glass put the mounting bosses outside
+# the side walls and made the cavity narrower than the board.
+PCB_W = PCB["x1"] - PCB["x0"]
+PCB_H = PCB["y1"] - PCB["y0"]
+OUTER_W = max(GLASS_W, PCB_W) + 2 * (CLEAR + WALL)
+OUTER_H = max(GLASS_H, PCB_H) + 2 * (CLEAR + WALL)
+OUTER_R = 6.0                       # the shell's own corner radius; the module is square
 BACK_Z = -(INNER_DEPTH + BACK_T)
 
 
 def rrect(w, h, r, z0, z1, x=0.0, y=0.0):
-    """Rounded rectangle prism from z0 to z1 (z0 < z1)."""
-    return (cq.Workplane("XY").workplane(offset=z0).center(x, y)
-            .rect(w, h).extrude(z1 - z0).edges("|Z").fillet(r))
+    """Rounded rectangle prism from z0 to z1 (z0 < z1).
+
+    r <= 0 gives a square-cornered prism: the CrowPanel module has no corner radius,
+    and OCC refuses a zero or negative fillet rather than ignoring it.
+    """
+    s = (cq.Workplane("XY").workplane(offset=z0).center(x, y)
+         .rect(w, h).extrude(z1 - z0))
+    return s.edges("|Z").fillet(r) if r > 0.01 else s
 
 
 def cyl(d, z0, z1, x, y):
@@ -88,25 +126,45 @@ def cyl(d, z0, z1, x, y):
 def front_tray():
     body = rrect(OUTER_W, OUTER_H, OUTER_R, BACK_Z, 0)
     body = body.faces(">Z").edges().chamfer(EDGE_CHAMFER)
-    # Glass pocket (flush front) and the cavity behind the ledge.
+    # Three stacked pockets, front to back:
+    #   1. the window the user sees through, which leaves a LEDGE-wide lip the module's
+    #      border rests against -- the front faces end up flush, with nothing proud of
+    #      the glass for a finger to catch on;
+    #   2. the module pocket, which the display drops into from behind;
+    #   3. the board cavity, wider than both, because the PCB overhangs the module by
+    #      8 mm on each side and that is where the mounting holes live.
+    body = body.cut(rrect(GLASS_W - 2 * LEDGE, GLASS_H - 2 * LEDGE, max(GLASS_R - LEDGE + 1.5, 0),
+                          -INNER_DEPTH, 1))
     body = body.cut(rrect(GLASS_W + 2 * CLEAR, GLASS_H + 2 * CLEAR, GLASS_R + CLEAR, LEDGE_Z, 1))
-    body = body.cut(rrect(GLASS_W - 2 * LEDGE, GLASS_H - 2 * LEDGE, GLASS_R - LEDGE + 1.5,
-                          -INNER_DEPTH, LEDGE_Z + 0.01))
+    body = body.cut(rrect(PCB_W + 2 * CLEAR, PCB_H + 2 * CLEAR, 2.0,
+                          -INNER_DEPTH, LEDGE_Z))
 
-    # Service opening over the board (cables, SD card), plus a slot for a 90-degree
-    # USB-C plug on the board's right edge.
-    opening = rrect(PCB["x1"] - PCB["x0"] + 4, 80, 6, BACK_Z - 1, -INNER_DEPTH + 0.01, x=(PCB["x0"] + PCB["x1"]) / 2, y=-10)
-    usb_slot = rrect(20, 26, 4, BACK_Z - 1, -INNER_DEPTH + 0.01, x=64, y=-4)
-    body = body.cut(opening).cut(usb_slot)
+    # Service opening over the board (cables, card, headers). It stops short of the
+    # mounting bosses at x = +/-87 so they still have material to stand on.
+    opening = rrect(150, 78, 6, BACK_Z - 1, -INNER_DEPTH + 0.01, x=0, y=-2)
+    body = body.cut(opening)
 
-    # Standoffs to the display's M3 tabs.
-    top = TAB_Z - STANDOFF_GAP
-    head_seat = TAB_Z + TAB_ENGAGE - SCREW_LEN          # screw tip ends at the far face of the tab
-    for x, y in TABS:
-        s = cyl(STANDOFF_D, -INNER_DEPTH - 0.01, top - 3, x, y).union(cyl(STANDOFF_TIP_D, top - 3.01, top, x, y))
-        body = body.union(s)
-        body = body.cut(cyl(SCREW_CLEAR_D, BACK_Z - 1, top + 1, x, y))
-        body = body.cut(cyl(HEAD_D, BACK_Z - 1, head_seat, x, y))
+    # USB-C is on the LEFT edge of this board and the second port on the BOTTOM edge,
+    # so both get a slot through the side wall rather than the back.
+    for u in USB_PORTS:
+        cx, cy = (u["x0"] + u["x1"]) / 2, (u["y0"] + u["y1"]) / 2
+        w = (u["x1"] - u["x0"]) + 8
+        h = (u["y1"] - u["y0"]) + 8
+        if u["edge"] == "left":
+            body = body.cut(rrect(40, h, 3, DEEPEST_PART_Z - 3, PCB_FRONT_Z, x=-OUTER_W / 2 + 10, y=cy))
+        else:
+            body = body.cut(rrect(w, 40, 3, DEEPEST_PART_Z - 3, PCB_FRONT_Z, x=cx, y=-OUTER_H / 2 + 10))
+
+    # The card inserts from the bottom edge, so it needs its own slot to clear.
+    body = body.cut(rrect(SD_SLOT["x1"] - SD_SLOT["x0"] + 6, 30, 2, -8.2, -4.6,
+                          x=(SD_SLOT["x0"] + SD_SLOT["x1"]) / 2, y=-OUTER_H / 2 + 8))
+
+    # Bosses, in the empty space in front of the board at x = +/-87. They bridge from
+    # the PCB's front face up to the tray's own front wall, which the board cavity cut
+    # left standing from LEDGE_Z forward.
+    for x, y in MOUNT_HOLES:
+        body = body.union(cyl(BOARD_BOSS_D, PCB_FRONT_Z, LEDGE_Z + 0.01, x, y))
+        body = body.cut(cyl(BOARD_PILOT_D, PCB_FRONT_Z - 0.01, -FRONT_SKIN, x, y))
 
     # Bosses the stand screws into.
     for x, y in STAND_BOSSES:
@@ -218,17 +276,48 @@ def stand(tray_world):
 
 # ----------------------------------------------------------------------------- checks
 def check_against_model(step_path, tray):
-    """Collision/clearance report against Waveshare's STEP model."""
+    """Collision/clearance report against Elecrow's STEP assembly.
+
+    Elecrow's model is already oriented the way the tray is (X right, Y up the screen,
+    Z toward the viewer), so this only has to shift the origin: the glass front face
+    becomes Z = 0 and the module is centred on X = Y = 0.
+
+    Their acrylic case plates and its four corner spacers are dropped first. They are
+    exactly what this case replaces, and leaving them in would report a collision with
+    every wall.
+    """
     model = cq.importers.importStep(str(step_path))
-    # model (x, y, z) -> local (X, Y, Z) = (-x, z - 1.02, y - 0.8): a proper rotation.
-    # Rotate +90 about X: (x,y,z)->(x,-z,y); then 180 about Z: ->(-x,z,y). Then shift so
-    # the glass front is at Z=0 and the glass is centred.
-    m = model.rotate((0, 0, 0), (1, 0, 0), 90).rotate((0, 0, 0), (0, 0, 1), 180).translate((0, -1.02, -0.8))
+    keep = []
+    for s in model.solids().vals():
+        b = s.BoundingBox()
+        if abs(b.xlen - 184.0) < 0.6 and abs(b.ylen - 108.4) < 0.6:
+            continue                                   # acrylic plate
+        if abs(b.xlen - 4.74) < 0.3 and abs(b.ylen - 4.74) < 0.3:
+            continue                                   # acrylic corner spacer
+        keep.append(s)
+    board = cq.Workplane(obj=keep[0])
+    for s in keep[1:]:
+        board = board.union(cq.Workplane(obj=s))
+    # Measured origin of the untransformed assembly: module centre (-0.14, -2.635),
+    # glass front at Z = +0.32.
+    m = board.translate((0.14, 2.635, -0.32))
     bb = m.val().BoundingBox()
-    print(f"model in tray coords: X {bb.xmin:.2f}..{bb.xmax:.2f}  Y {bb.ymin:.2f}..{bb.ymax:.2f}  Z {bb.zmin:.2f}..{bb.zmax:.2f}")
+    print(f"board in tray coords: X {bb.xmin:.2f}..{bb.xmax:.2f}  "
+          f"Y {bb.ymin:.2f}..{bb.ymax:.2f}  Z {bb.zmin:.2f}..{bb.zmax:.2f}")
     inter = tray.val().intersect(m.val())
     vol = inter.Volume() if inter.isValid() else float("nan")
-    print(f"tray/display overlap volume: {vol:.3f} mm^3 (0 = no collision)")
+    ib = inter.BoundingBox() if inter.isValid() else None
+    # The bosses are meant to touch the PCB's front face. OCC gives a coincident-face
+    # intersection a small non-zero volume, so judge it by thickness, not by volume:
+    # anything flatter than 10 microns is contact, not interference.
+    if ib is not None and ib.zlen < 0.01:
+        print(f"tray/board: contact only, at Z = {ib.zmin:.2f} "
+              f"(sliver volume {vol:.3f} mm^3, thickness {ib.zlen:.4f} mm). No interference.")
+    else:
+        print(f"tray/board overlap volume: {vol:.3f} mm^3 (0 = no collision)")
+        if ib is not None:
+            print(f"  overlap spans X {ib.xmin:.2f}..{ib.xmax:.2f}  "
+                  f"Y {ib.ymin:.2f}..{ib.ymax:.2f}  Z {ib.zmin:.2f}..{ib.zmax:.2f}")
     return vol
 
 
@@ -252,10 +341,16 @@ def main():
     cq.exporters.export(tray_w, str(OUT / "tray_placed.stl"), tolerance=0.1)
     cq.exporters.export(st, str(OUT / "stand_placed.stl"), tolerance=0.1)
 
-    top = TAB_Z - STANDOFF_GAP
-    head_seat = TAB_Z + TAB_ENGAGE - SCREW_LEN
-    print(f"standoff top Z {top:.2f}, screw head seat Z {head_seat:.2f}, back face Z {BACK_Z:.2f}"
-          f" -> counterbore depth {head_seat - BACK_Z:.2f} mm")
+    thread = abs(PCB_FRONT_Z) - FRONT_SKIN
+    pcb_t = PCB_FRONT_Z - PCB_BACK_Z
+    reach = SCREW_LEN - pcb_t
+    print(f"board boss: {thread:.1f} mm of thread available in front of the PCB; "
+          f"an M3 x {SCREW_LEN:.0f} through a {pcb_t:.1f} mm board reaches {reach:.1f} mm in")
+    if reach > thread:
+        print(f"  WARNING: that screw is {reach - thread:.1f} mm too long and would break "
+              f"through the front face. Use a shorter one or raise FRONT_SKIN.")
+    elif reach < 2.0:
+        print(f"  WARNING: only {reach:.1f} mm of engagement; use heat-set inserts.")
     print(f"clearance behind tallest parts: {DEEPEST_PART_Z - (-INNER_DEPTH):.1f} mm")
     if args.check:
         check_against_model(args.check, tray)

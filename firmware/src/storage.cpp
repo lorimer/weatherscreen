@@ -1,7 +1,6 @@
 #include "storage.h"
 
 #include <LittleFS.h>
-#include <SD_MMC.h>
 
 #include "board.h"
 #include "config.h"
@@ -45,10 +44,9 @@ void read_lines(const char* path, const std::function<void(char*)>& fn) {
 }  // namespace
 
 bool begin() {
-  board::sd_cs_high();
-  delay(10);
-  if (board::has_sd_slot() && SD_MMC.setPins(pins::SD_CLK, pins::SD_CMD, pins::SD_D0) &&
-      SD_MMC.begin("/sdcard", /*mode1bit=*/true, /*format_if_mount_failed=*/false)) {
+  // How the slot is wired is the board's business: SDMMC behind an expander on one,
+  // plain SPI on another, absent on the bring-up rig.
+  if (board::mount_sd()) {
     sd_ok = true;
     log_i("Logging to microSD");
     return true;
@@ -59,11 +57,15 @@ bool begin() {
 }
 
 bool on_sd() { return sd_ok; }
-fs::FS& fs() { return sd_ok ? (fs::FS&)SD_MMC : (fs::FS&)LittleFS; }
+fs::FS& fs() { return sd_ok ? *board::sd_fs() : (fs::FS&)LittleFS; }
 const char* medium() { return sd_ok ? "microSD" : (lfs_ok ? "internal flash" : "none"); }
 
-uint64_t total_bytes() { return sd_ok ? SD_MMC.totalBytes() : (lfs_ok ? LittleFS.totalBytes() : 0); }
-uint64_t used_bytes() { return sd_ok ? SD_MMC.usedBytes() : (lfs_ok ? LittleFS.usedBytes() : 0); }
+uint64_t total_bytes() {
+  return sd_ok ? board::sd_total_bytes() : (lfs_ok ? LittleFS.totalBytes() : 0);
+}
+uint64_t used_bytes() {
+  return sd_ok ? board::sd_used_bytes() : (lfs_ok ? LittleFS.usedBytes() : 0);
+}
 
 bool append_pain(int64_t t, int score) {
   char line[40];

@@ -530,9 +530,13 @@ void set_flipped(bool on) {
 }
 
 // GPIO 11/12/13 are the LCD data bus here, so SD_MMC must never touch them.
-bool has_sd_slot() { return false; }
+bool mount_sd() { return false; }  // no card slot on this board
 
-void sd_cs_high() {}  // no IO expander and no SD card on this board
+fs::FS* sd_fs() { return nullptr; }
+
+uint64_t sd_total_bytes() { return 0; }
+uint64_t sd_used_bytes() { return 0; }
+
 
 bool lvgl_lock(uint32_t timeout_ms) {
   return lv_mutex && xSemaphoreTakeRecursive(lv_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;

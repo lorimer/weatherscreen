@@ -1,5 +1,6 @@
 // Board bring-up: I2C, IO expander, RGB LCD, GT911 touch, backlight, LVGL glue.
 #pragma once
+#include <FS.h>
 #include <stdint.h>
 
 namespace board {
@@ -14,12 +15,18 @@ uint8_t backlight();
 // Turns the picture and touch 180 degrees, for a unit standing the other way up.
 void set_flipped(bool on);
 
-// False on a bring-up board whose SD pins are wired to something else, so storage
-// knows to go straight to internal flash instead of driving them.
-bool has_sd_slot();
+// Mounts the board's card slot, however it happens to be wired: SDMMC behind an IO
+// expander on one board, plain SPI on another, absent on a bring-up rig. Returns false
+// when there is no card or no slot, and storage then falls back to internal flash.
+// Replaces the old has_sd_slot()/sd_cs_high() pair, which only made sense for one board.
+bool mount_sd();
 
-// Raises the SD card's chip-select line through the expander (needed before SD_MMC).
-void sd_cs_high();
+// The mounted card's filesystem, or nullptr when mount_sd() did not succeed.
+fs::FS* sd_fs();
+
+// Bytes on the mounted card. Zero when there is none.
+uint64_t sd_total_bytes();
+uint64_t sd_used_bytes();
 
 // LVGL is not thread-safe: every LVGL call outside the UI loop must hold this lock.
 bool lvgl_lock(uint32_t timeout_ms = 1000);

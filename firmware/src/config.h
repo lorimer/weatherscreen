@@ -6,7 +6,18 @@
 #define FW_VERSION "dev"
 #endif
 
-// ---- Waveshare ESP32-S3-Touch-LCD-7B ------------------------------------------------
+// ---- The panel this unit is built on -------------------------------------------------
+// One of these is defined by the PlatformIO environment. The product board is the
+// Elecrow CrowPanel 7.0" HMI; BOARD_WAVESHARE_7B is the original target, kept building
+// in case a 7B turns up. Each board's own .cpp owns everything else about it.
+// env:station passes -DBOARD_CROWPANEL_7. This fallback is for the host tests and the
+// screen renderer, which compile the UI without a PlatformIO environment. A board .cpp
+// cannot rely on it: its #ifdef is read before this header is included.
+#if !defined(BOARD_WAVESHARE_7B) && !defined(BOARD_TDISPLAY_S3) && !defined(BOARD_CROWPANEL_7)
+#define BOARD_CROWPANEL_7 1
+#endif
+
+#if defined(BOARD_WAVESHARE_7B)
 // From Waveshare's 7B examples (github.com/waveshareteam/ESP32-S3-Touch-LCD-7B).
 namespace pins {
 constexpr int I2C_SDA = 8;
@@ -36,6 +47,44 @@ constexpr uint8_t REG_MODE = 0x02, REG_OUT = 0x03, REG_IN = 0x04, REG_PWM = 0x05
 constexpr uint8_t PIN_TOUCH_RST = 1, PIN_BACKLIGHT = 2, PIN_LCD_RST = 3, PIN_SD_CS = 4,
                   PIN_USB_CAN_SEL = 5;  // 0 = USB, 1 = CAN
 }  // namespace ioex
+
+#else
+// ---- Elecrow CrowPanel ESP32 HMI 7.0", module DIS08070H (the product board) ---------
+// ESP32-S3-WROOM-1-N4R8: 4 MB flash, 8 MB octal PSRAM. Panel is 800x480 RGB565 driven
+// by EK9716BD3 + EK73002ACGB. Pins and timings are from Elecrow's own V3.0 example,
+// github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480, cross-checked against
+// their LovyanGFX config and include/touch.h.
+namespace pins {
+constexpr int I2C_SDA = 19;    // shared by GT911, the PCA9557 and the I2C HY2.0 header
+constexpr int I2C_SCL = 20;
+constexpr int TOUCH_INT = -1;  // not on an ESP32 pin: it hangs off the PCA9557
+
+constexpr int LCD_VSYNC = 40, LCD_HSYNC = 39, LCD_DE = 41, LCD_PCLK = 0;
+// RGB565 data lines, bit 0 (B0) .. bit 15 (R4)
+constexpr int LCD_DATA[16] = {15, 7, 6, 5, 4,           // B0..B4
+                              9, 46, 3, 8, 16, 1,       // G0..G5
+                              14, 21, 47, 48, 45};      // R0..R4
+
+constexpr int LCD_BACKLIGHT = 2;                        // direct GPIO, not behind the expander
+constexpr int SD_SCK = 12, SD_MOSI = 11, SD_MISO = 13, SD_CS = 10;  // TF slot is SPI here
+}  // namespace pins
+
+namespace lcd {
+constexpr int W = 800, H = 480;
+constexpr uint32_t PCLK_HZ = 15 * 1000 * 1000;
+constexpr int HSYNC_PULSE = 48, HSYNC_BACK = 40, HSYNC_FRONT = 40;
+constexpr int VSYNC_PULSE = 31, VSYNC_BACK = 13, VSYNC_FRONT = 1;
+}  // namespace lcd
+
+// PCA9557 8-bit I2C expander at 0x18. Only two lines are used, and the config register
+// follows the chip convention: a 1 bit is an input, a 0 bit an output.
+namespace ioex {
+constexpr uint8_t ADDR = 0x18;
+constexpr uint8_t REG_OUT = 0x01, REG_CONFIG = 0x03;
+constexpr uint8_t PIN_RESET = 0;      // shared LCD + GT911 reset, active low
+constexpr uint8_t PIN_TOUCH_INT = 1;  // held low through reset to select GT911 at 0x5D
+}  // namespace ioex
+#endif
 
 constexpr uint8_t GT911_ADDR = 0x5D;
 

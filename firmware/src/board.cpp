@@ -1,6 +1,12 @@
+// Board layer for the Waveshare ESP32-S3-Touch-LCD-7B (1024x600). This was the original
+// target; the product board is now the Elecrow CrowPanel 7.0" in board_crowpanel.cpp.
+// Kept building, and selected by env:waveshare, in case a 7B turns up later.
+#ifdef BOARD_WAVESHARE_7B
+
 #include "board.h"
 
 #include <Arduino.h>
+#include <SD_MMC.h>
 #include <Wire.h>
 #include <esp_heap_caps.h>
 #include <esp_lcd_panel_ops.h>
@@ -8,6 +14,7 @@
 #include <lvgl.h>
 
 #include "config.h"
+#include "gt911.h"
 
 namespace board {
 namespace {
@@ -17,6 +24,7 @@ SemaphoreHandle_t lv_mutex = nullptr;
 uint8_t ioex_out = 0xFF;
 uint8_t bl_percent = 100;
 bool flipped = false;
+bool sd_ok = false;
 
 lv_disp_draw_buf_t draw_buf;
 lv_disp_drv_t disp_drv;
@@ -37,26 +45,9 @@ void ioex_pin(uint8_t pin, bool high) {
 }
 
 // ---------------------------------------------------------------- GT911 touch
-bool gt_read(uint16_t reg, uint8_t* buf, size_t n) {
-  Wire.beginTransmission(GT911_ADDR);
-  Wire.write(reg >> 8);
-  Wire.write(reg & 0xFF);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((int)GT911_ADDR, (int)n) != (int)n) return false;
-  for (size_t i = 0; i < n; ++i) buf[i] = Wire.read();
-  return true;
-}
-
-void gt_clear() {
-  Wire.beginTransmission(GT911_ADDR);
-  Wire.write(0x81);
-  Wire.write(0x4E);
-  Wire.write(0x00);
-  Wire.endTransmission();
-}
-
+// Reset with INT held low selects I2C address 0x5D (same sequence as Waveshare's
+// driver). Everything after reset is shared with the other board, in gt911.cpp.
 void touch_reset() {
-  // Reset with INT held low selects I2C address 0x5D (same sequence as Waveshare's driver).
   pinMode(pins::TOUCH_INT, OUTPUT);
   ioex_pin(ioex::PIN_TOUCH_RST, false);
   delay(100);
@@ -67,67 +58,7 @@ void touch_reset() {
   pinMode(pins::TOUCH_INT, INPUT);
 }
 
-// Touch filtering (invisible to the user):
-//  - contacts shorter than TOUCH_MIN_MS are glitches and never reach the UI
-//  - two or more simultaneous contacts (palm, gripping the case) suppress input
-//    until every finger is lifted
-struct {
-  bool reported = false;   // currently reporting "pressed" to LVGL
-  bool multi = false;      // multi-touch seen during this contact
-  uint32_t start = 0;      // when the current single contact began
-  uint32_t last_data = 0;  // last time the controller had fresh data
-  int npts = 0;
-  uint16_t x = 0, y = 0;
-  uint32_t accepted = 0, filtered = 0;
-} tch;
-
-void touch_read_cb(lv_indev_drv_t*, lv_indev_data_t* data) {
-  uint32_t now = millis();
-  uint8_t status = 0;
-  if (gt_read(0x814E, &status, 1) && (status & 0x80)) {
-    int n = status & 0x0F;
-    if (n > 5) n = 0;
-    if (n >= 1) {
-      uint8_t p[8];
-      if (gt_read(0x814F, p, 8)) {
-        tch.x = (uint16_t)p[1] | ((uint16_t)p[2] << 8);
-        tch.y = (uint16_t)p[3] | ((uint16_t)p[4] << 8);
-      }
-    }
-    gt_clear();
-    tch.npts = n;
-    tch.last_data = now;
-  } else if (now - tch.last_data > 120) {
-    tch.npts = 0;  // controller stopped reporting: treat as released
-  }
-
-  if (tch.npts == 0) {
-    if (tch.start && !tch.reported && !tch.multi) tch.filtered++;  // too short
-    tch.reported = false;
-    tch.multi = false;
-    tch.start = 0;
-  } else if (tch.npts >= 2 || tch.multi) {
-    if (!tch.multi) tch.filtered++;
-    tch.multi = true;
-    tch.reported = false;
-  } else {
-    if (!tch.start) tch.start = now;
-    if (!tch.reported && now - tch.start >= timing::TOUCH_MIN_MS) {
-      tch.reported = true;
-      tch.accepted++;
-    }
-  }
-
-  uint16_t px = tch.x < lcd::W ? tch.x : lcd::W - 1;
-  uint16_t py = tch.y < lcd::H ? tch.y : lcd::H - 1;
-  if (flipped) {
-    px = lcd::W - 1 - px;
-    py = lcd::H - 1 - py;
-  }
-  data->point.x = px;
-  data->point.y = py;
-  data->state = tch.reported ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
-}
+void touch_read_cb(lv_indev_drv_t*, lv_indev_data_t* data) { gt911::poll(data, flipped); }
 
 // ---------------------------------------------------------------- LCD
 bool lcd_init() {
@@ -243,9 +174,18 @@ void set_flipped(bool on) {
   lv_obj_invalidate(lv_scr_act());  // nothing cached is valid any more
 }
 
-bool has_sd_slot() { return true; }
+bool mount_sd() {
+  if (sd_ok) return true;
+  ioex_pin(ioex::PIN_SD_CS, true);  // the slot shares pins; raise CS before driving them
+  sd_ok = SD_MMC.setPins(pins::SD_CLK, pins::SD_CMD, pins::SD_D0) &&
+          SD_MMC.begin("/sdcard", /*mode1bit=*/true, /*format_if_mount_failed=*/false);
+  return sd_ok;
+}
 
-void sd_cs_high() { ioex_pin(ioex::PIN_SD_CS, true); }
+fs::FS* sd_fs() { return sd_ok ? &SD_MMC : nullptr; }
+
+uint64_t sd_total_bytes() { return sd_ok ? SD_MMC.totalBytes() : 0; }
+uint64_t sd_used_bytes() { return sd_ok ? SD_MMC.usedBytes() : 0; }
 
 bool lvgl_lock(uint32_t timeout_ms) {
   return lv_mutex && xSemaphoreTakeRecursive(lv_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
@@ -260,7 +200,9 @@ void lvgl_tick() {
   }
 }
 
-uint32_t touches_accepted() { return tch.accepted; }
-uint32_t touches_filtered() { return tch.filtered; }
+uint32_t touches_accepted() { return gt911::accepted(); }
+uint32_t touches_filtered() { return gt911::filtered(); }
 
 }  // namespace board
+
+#endif  // BOARD_WAVESHARE_7B

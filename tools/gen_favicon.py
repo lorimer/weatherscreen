@@ -14,7 +14,7 @@ The mark is five flat colours plus antialiasing, so each entry is quantized to a
 64-colour palette. Measured against the unquantized render that costs 2.71/255 of
 mean channel error and halves the flash cost, 5181 -> 2382 bytes.
 
-Usage:  python3 gen_favicon.py     (writes ../firmware/src/icons/favicon.h)
+Usage:  python3 gen_favicon.py     (writes ../firmware/src/favicon.h)
 Needs:  pip install pillow
 """
 import io
@@ -27,7 +27,7 @@ from gen_logo import make_mark
 
 SIZES = (16, 32, 48)
 PALETTE = 64        # colours per entry; see the note above
-OUT = Path(__file__).resolve().parent.parent / "firmware" / "src" / "icons"
+OUT = Path(__file__).resolve().parent.parent / "firmware" / "src"
 
 
 def ico(images):

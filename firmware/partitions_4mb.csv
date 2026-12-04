@@ -1,13 +1,27 @@
 # 4 MB flash (Elecrow CrowPanel 7.0", ESP32-S3-WROOM-1-N4R8).
 #
-# One 3 MB app slot, which is the layout Elecrow themselves ship for this board. Two
-# slots will not fit: OTA needs a second copy of the app, and 2 x 3 MB is more flash
-# than the board has. See docs/FLASH_BUDGET.md -- whether OTA can be bought back by
-# shrinking the app under ~1.9 MB is an open decision, and only this file changes.
+# Two app slots, so OTA works with automatic rollback: a bad update is written into the
+# spare slot and, if it crashes in its first minute, the bootloader returns to the one
+# that was running. That is what lets a family member maintain the station over the VPN
+# without anyone visiting it.
+#
+# Two slots fit on 4 MB only because the fonts and artwork moved onto the microSD card
+# (see src/assets.h, docs/FLASH_BUDGET.md). Putting them back would take the app over
+# 1.9 MB and cost the second slot outright.
+#
+# The 128 KB filesystem is NOT where assets go. It is the log store on a unit with no
+# card -- which is now a unit with no screen either, so it only ever holds pressure
+# readings taken while the diagnostic is up; that is why it is small rather than the
+# 896 KB it was on the 16 MB board. It keeps the label "spiffs" because that is the
+# partition Arduino's LittleFS looks for by default.
+#
+# In bytes: nvs 20,480  otadata 8,192  app0 1,966,080  app1 1,966,080
+#           spiffs 131,072  coredump 65,536 -- 0x9000 to the end of the chip, exactly.
 #
 # Name,    Type, SubType,  Offset,   Size
 nvs,       data, nvs,      0x9000,   0x5000
 otadata,   data, ota,      0xE000,   0x2000
-app0,      app,  ota_0,    0x10000,  0x300000
-spiffs,    data, spiffs,   0x310000, 0xE0000
+app0,      app,  ota_0,    0x10000,  0x1E0000
+app1,      app,  ota_1,    0x1F0000, 0x1E0000
+spiffs,    data, spiffs,   0x3D0000, 0x20000
 coredump,  data, coredump, 0x3F0000, 0x10000

@@ -1,5 +1,5 @@
 // Old Man Weather
-// Waveshare ESP32-S3-Touch-LCD-7B + BME280. See README.md.
+// Elecrow CrowPanel ESP32 HMI 7.0" + BME280. See README.md.
 //
 // Core 1 (Arduino loop): LVGL screen and touch.
 // Core 0 (net task):     Wi-Fi, weather, sensor, analysis, web UI, OTA.
@@ -8,6 +8,7 @@
 #include <esp_task_wdt.h>
 #include <lvgl.h>
 
+#include "assets.h"
 #include "board.h"
 #include "config.h"
 #include "history.h"
@@ -40,6 +41,11 @@ void setup() {
     ESP.restart();
   }
   storage::begin();
+  // The fonts and artwork live on the card, so this has to happen before any screen is
+  // built -- and after storage::begin(), which is what mounted the card. A failure is
+  // not fatal: ui::begin() puts up the card diagnostic and the network task still
+  // starts, so the unit can be updated or inspected remotely.
+  assets::begin();
   sensor::begin();
   history::begin();
 

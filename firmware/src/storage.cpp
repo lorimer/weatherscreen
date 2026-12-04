@@ -56,6 +56,7 @@ bool begin() {
   return lfs_ok;
 }
 
+bool ready() { return sd_ok || lfs_ok; }
 bool on_sd() { return sd_ok; }
 fs::FS& fs() { return sd_ok ? *board::sd_fs() : (fs::FS&)LittleFS; }
 const char* medium() { return sd_ok ? "microSD" : (lfs_ok ? "internal flash" : "none"); }

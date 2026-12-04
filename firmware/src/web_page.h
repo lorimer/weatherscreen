@@ -141,7 +141,7 @@ async function ov(){const s=await j('/api/status');$('#name').textContent=s.devi
  const rows=[['Firmware',s.firmware],['Uptime',Math.round(s.uptime_s/3600)+' h'],['Address',s.ip+' / '+s.hostname+'.local'],['Wi-Fi',s.wifi],
  ['Weather',s.weather_ok?'<span class=ok>OK</span>, '+ago(s.weather_fetched):'<span class=bad>'+s.weather_error+'</span>'],
  ['Sensor',s.sensor+(s.sensor!='none'?', '+ago(s.last_sensor)+(s.sensor_humidity!=null?', '+s.sensor_humidity+'% RH':''):'')],
- ['Storage',s.storage],['Pain taps logged',s.taps],['Pressure samples',s.pressure_samples],['Backlight',s.backlight+'%'],
+ ['Storage',s.storage],['Screen assets',s.assets],['Pain taps logged',s.taps],['Pressure samples',s.pressure_samples],['Backlight',s.backlight+'%'],
  ['Touches (accepted / filtered)',s.touch_ok+' / '+s.touch_filtered],['Free memory',Math.round(s.heap/1024)+' KB + '+Math.round(s.psram/1024)+' KB PSRAM']];
  $('#dev').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');}
 

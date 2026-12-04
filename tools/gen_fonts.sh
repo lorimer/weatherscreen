@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Regenerates the LVGL font files in firmware/src/fonts from Atkinson Hyperlegible.
+# Regenerates the LVGL fonts in firmware/assets from Atkinson Hyperlegible.
+#
+# These are LVGL's binary font format, loaded off the microSD card at boot by
+# src/assets.cpp -- not C arrays compiled into the firmware. 298 KB of flash is the
+# difference, and on a 4 MB board that is most of what pays for the second OTA slot.
+# See docs/FLASH_BUDGET.md. Run tools/gen_assets.sh afterwards to refresh the manifest.
 # Needs: npm i lv_font_conv@1.5.3   (run from this tools/ folder)
 # Fonts: put AtkinsonHyperlegible-Regular.ttf and -Bold.ttf in tools/fonts/ from
 #   https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible (SIL OFL 1.1)
@@ -7,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 REG=${REG:-fonts/AtkinsonHyperlegible-Regular.ttf}
 BOLD=${BOLD:-fonts/AtkinsonHyperlegible-Bold.ttf}
-OUT=../firmware/src/fonts
+OUT=../firmware/assets
 CONV=${CONV:-npx lv_font_conv}
 mkdir -p "$OUT"
 
@@ -15,8 +20,10 @@ ASCII="0x20-0x7E"
 EXTRA="0xB0,0xB7"   # degree sign, middle dot
 
 gen() { # name file size range
-  $CONV --no-compress --format lvgl --bpp 4 --size "$3" --font "$2" -r "$4" \
-        --lv-include lvgl.h -o "$OUT/$1.c"
+  # --no-compress because LV_USE_FONT_COMPRESSED is 0 in include/lv_conf.h: the
+  # firmware's font loader cannot inflate RLE glyphs.
+  $CONV --no-compress --format bin --bpp 4 --size "$3" --font "$2" -r "$4" \
+        -o "$OUT/$1.font"
   echo "  $1"
 }
 

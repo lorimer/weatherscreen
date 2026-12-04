@@ -5,7 +5,6 @@
 
 #include "board.h"
 #include "history.h"
-#include "icons/icons.h"
 #include "net.h"
 #include "settings.h"
 #include "ui.h"
@@ -36,7 +35,7 @@ uint32_t hold_start = 0;
 bool hold_fired = false;
 
 const lv_img_dsc_t* icon_for(int code, bool day, bool big) {
-#define PICK(n) (big ? &ic_##n##_104 : &ic_##n##_50)
+#define PICK(n) (big ? assets::ic_##n##_104 : assets::ic_##n##_50)
   switch (code) {
     case 0: return day ? PICK(clear_day) : PICK(clear_night);
     case 1: case 2: return day ? PICK(partly_day) : PICK(partly_night);
@@ -67,7 +66,7 @@ const char* kMonths[] = {"January", "February", "March", "April", "May", "June",
 // ---------------------------------------------------------------- pain buttons
 void pain_restore_cb(lv_timer_t* t) {
   int i = (int)(intptr_t)t->user_data;
-  lv_obj_set_style_text_font(pain_lbl[i], &atk_b38, 0);
+  lv_obj_set_style_text_font(pain_lbl[i], assets::atk_b38, 0);
   lv_label_set_text_fmt(pain_lbl[i], "%d", i + 1);
   pain_timer[i] = nullptr;
 }
@@ -186,7 +185,7 @@ void fill_charts() {
 void fill_weather() {
   const auto& w = snap.wx;
   if (!snap.wx_valid) {
-    lv_img_set_src(img_now, &ic_cloudy_104);
+    lv_img_set_src(img_now, assets::ic_cloudy_104);
     lv_label_set_text(lbl_temp, "--");
     lv_label_set_text(lbl_cond, net::connected() ? "Loading..." : "Offline");
     lv_label_set_text(lbl_hi, "");
@@ -228,11 +227,11 @@ void fill_pressure() {
   const lv_img_dsc_t* img = nullptr;
   uint32_t color = col::MUTED;
   switch (snap.trend) {
-    case history::Trend::FallingFast: word = "Falling fast"; img = &ic_arrow_down; color = col::FALL_C; break;
-    case history::Trend::Falling: word = "Falling"; img = &ic_arrow_down; color = col::FALL_C; break;
-    case history::Trend::Steady: word = "Steady"; img = &ic_arrow_right; break;
-    case history::Trend::Rising: word = "Rising"; img = &ic_arrow_up; color = col::RISE_C; break;
-    case history::Trend::RisingFast: word = "Rising fast"; img = &ic_arrow_up; color = col::RISE_C; break;
+    case history::Trend::FallingFast: word = "Falling fast"; img = assets::ic_arrow_down; color = col::FALL_C; break;
+    case history::Trend::Falling: word = "Falling"; img = assets::ic_arrow_down; color = col::FALL_C; break;
+    case history::Trend::Steady: word = "Steady"; img = assets::ic_arrow_right; break;
+    case history::Trend::Rising: word = "Rising"; img = assets::ic_arrow_up; color = col::RISE_C; break;
+    case history::Trend::RisingFast: word = "Rising fast"; img = assets::ic_arrow_up; color = col::RISE_C; break;
     default: break;
   }
   lv_label_set_text(lbl_trend, word);
@@ -283,22 +282,22 @@ void build_main() {
   lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_add_flag(header, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(header, header_cb, LV_EVENT_ALL, nullptr);
-  lbl_date = label(header, &atk_b22, col::TEXT, "");
-  lbl_time = label(header, &atk_b22, col::TEXT, "");
+  lbl_date = label(header, assets::atk_b22, col::TEXT, "");
+  lbl_time = label(header, assets::atk_b22, col::TEXT, "");
 
   lv_obj_t* now = row(wp, 16);
   lv_obj_set_flex_align(now, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   img_now = lv_img_create(now);
-  lv_img_set_src(img_now, &ic_cloudy_104);
-  lbl_temp = label(now, &atk_b131, col::TEXT, "--");
+  lv_img_set_src(img_now, assets::ic_cloudy_104);
+  lbl_temp = label(now, assets::atk_b131, col::TEXT, "--");
   lv_obj_set_style_text_letter_space(lbl_temp, -3, 0);
   lv_obj_t* hl = column(now, 6);
   lv_obj_set_style_pad_left(hl, 4, 0);
-  lbl_cond = label(hl, &atk_b31, col::TEXT, "");
-  lbl_hi = label(hl, &atk_r23, col::TEXT, "");
-  lbl_lo = label(hl, &atk_r23, col::TEXT, "");
+  lbl_cond = label(hl, assets::atk_b31, col::TEXT, "");
+  lbl_hi = label(hl, assets::atk_r23, col::TEXT, "");
+  lbl_lo = label(hl, assets::atk_r23, col::TEXT, "");
 
-  lbl_feels = label(wp, &atk_r22, col::TEXT2, "");
+  lbl_feels = label(wp, assets::atk_r22, col::TEXT2, "");
   hrule(wp, 418);  // the pane's content width, 468 - 2 x 25
 
   lv_obj_t* fcrow = row(wp, 12);
@@ -308,14 +307,14 @@ void build_main() {
     lv_obj_set_flex_grow(c, 1);
     lv_obj_set_width(c, 1);  // equal columns via flex-grow
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    fc[k].day = label(c, &atk_b23, col::TEXT, "");
+    fc[k].day = label(c, assets::atk_b23, col::TEXT, "");
     fc[k].img = lv_img_create(c);
     lv_obj_add_flag(fc[k].img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t* t = row(c);
     lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    fc[k].hi = label(t, &atk_b27, col::TEXT, "");
-    fc[k].lo = label(t, &atk_r27, col::MUTED, "");
-    fc[k].word = label(c, &atk_r19, col::TEXT2, "");
+    fc[k].hi = label(t, assets::atk_b27, col::TEXT, "");
+    fc[k].lo = label(t, assets::atk_r27, col::MUTED, "");
+    fc[k].word = label(c, assets::atk_r19, col::TEXT2, "");
   }
 
   // Divider
@@ -334,29 +333,29 @@ void build_main() {
   lv_obj_set_flex_align(hp, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
   lv_obj_t* g1 = column(hp);
-  lv_obj_t* cap1 = label(g1, &atk_b17, col::MUTED, "PRESSURE");
+  lv_obj_t* cap1 = label(g1, assets::atk_b17, col::MUTED, "PRESSURE");
   lv_obj_set_style_text_letter_space(cap1, 1, 0);
   lv_obj_t* pv = row(g1, 8);
   lv_obj_set_flex_align(pv, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
   lv_obj_set_style_pad_top(pv, 4, 0);
-  lbl_press = label(pv, &atk_b50, col::TEXT, "--");
-  lv_obj_t* unit = label(pv, &atk_r19, col::MUTED, "inHg");
+  lbl_press = label(pv, assets::atk_b50, col::TEXT, "--");
+  lv_obj_t* unit = label(pv, assets::atk_r19, col::MUTED, "inHg");
   lv_obj_set_style_pad_bottom(unit, 8, 0);
   lv_obj_t* tr = row(g1, 8);
   lv_obj_set_flex_align(tr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_top(tr, 4, 0);
   img_trend = lv_img_create(tr);
   lv_obj_add_flag(img_trend, LV_OBJ_FLAG_HIDDEN);
-  lbl_trend = label(tr, &atk_b22, col::MUTED, "");
+  lbl_trend = label(tr, assets::atk_b22, col::MUTED, "");
 
-  lbl_stale = label(hp, &atk_b16, col::FALL_C, "");
+  lbl_stale = label(hp, assets::atk_b16, col::FALL_C, "");
   lv_obj_add_flag(lbl_stale, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
   lv_obj_align(lbl_stale, LV_ALIGN_TOP_RIGHT, 0, 2);
 
   chart_p = make_chart(hp, 200, 94, col::PRESSURE, &ser_p, &dot_p);
 
   lv_obj_t* g3 = column(hp, 6);
-  lv_obj_t* cap2 = label(g3, &atk_b17, col::MUTED, "PAIN TREND");
+  lv_obj_t* cap2 = label(g3, assets::atk_b17, col::MUTED, "PAIN TREND");
   lv_obj_set_style_text_letter_space(cap2, 1, 0);
   chart_pain = make_chart(g3, 200, 83, col::PAIN, &ser_pain, &dot_pain);
   lv_chart_set_range(chart_pain, LV_CHART_AXIS_PRIMARY_Y, 80, 520);  // 1..5 with margin
@@ -364,8 +363,8 @@ void build_main() {
   lv_obj_set_width(ax, 200);
   lv_obj_set_style_pad_top(ax, 0, 0);
   lv_obj_set_flex_align(ax, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  label(ax, &atk_r16, col::MUTED, "3 days ago");
-  label(ax, &atk_r16, col::MUTED, "Now");
+  label(ax, assets::atk_r16, col::MUTED, "3 days ago");
+  label(ax, assets::atk_r16, col::MUTED, "Now");
 
   lv_obj_t* d2 = box(root);
   lv_obj_set_size(d2, 2, lcd::H - 32);
@@ -378,7 +377,7 @@ void build_main() {
   lv_obj_set_style_pad_hor(pp, 8, 0);
   lv_obj_set_style_pad_ver(pp, 10, 0);
   lv_obj_set_flex_align(pp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  label(pp, &atk_b16, col::MUTED, "Worst");
+  label(pp, assets::atk_b16, col::MUTED, "Worst");
   for (int s = 5; s >= 1; --s) {
     int i = s - 1;
     lv_obj_t* b = lv_btn_create(pp);
@@ -392,13 +391,13 @@ void build_main() {
     lv_obj_set_style_bg_color(b, lv_color_darken(C(col::PAIN_BTN[i]), LV_OPA_30), LV_STATE_PRESSED);
     // Fire on touch-down: a finger that slides off the button still counts.
     lv_obj_add_event_cb(b, pain_pressed_cb, LV_EVENT_PRESSED, (void*)(intptr_t)i);
-    pain_lbl[i] = label(b, &atk_b38, 0xFFFFFF, "");
+    pain_lbl[i] = label(b, assets::atk_b38, 0xFFFFFF, "");
     lv_label_set_text_fmt(pain_lbl[i], "%d", s);
     lv_obj_center(pain_lbl[i]);
     pain_btn[i] = b;
     pain_timer[i] = nullptr;
   }
-  label(pp, &atk_b16, col::MUTED, "Least");
+  label(pp, assets::atk_b16, col::MUTED, "Least");
 
   lv_scr_load(scr);
 }

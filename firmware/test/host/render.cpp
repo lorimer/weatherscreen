@@ -2,8 +2,10 @@
 // against the mockup without hardware.  See build.sh.
 #include <lvgl.h>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <unistd.h>
+#include "../../src/assets.h"
 #include "../../src/config.h"
 #include "../../src/ui.h"
 
@@ -45,6 +47,68 @@ static void save(const char* name) {
   printf("wrote %s\n", p.c_str());
 }
 
+// LVGL's font loader accepts any structurally valid file, so a card holding the right
+// names at the wrong sizes would load cleanly and quietly reflow every screen. These
+// are the line heights the approved layout was measured against, so they are pinned
+// rather than derived: a font regenerated at another size, or two files swapped on the
+// card, changes one of these numbers and fails here.
+//
+// They are not a fixed fraction of the pixel size, because lv_font_conv takes ascent
+// and descent from the glyphs a face actually contains. The big faces carry only
+// digits (see tools/gen_fonts.sh), so they come out near 0.7x; the full-ASCII faces,
+// which have descenders, come out at about 1.0x.
+struct FontCheck {
+  const char* name;
+  const lv_font_t* font;
+  int line_height;
+};
+
+static bool check_assets() {
+  bool ok = true;
+  const FontCheck fonts[] = {
+      {"atk_b131", assets::atk_b131, 92}, {"atk_b50", assets::atk_b50, 36},
+      {"atk_b38", assets::atk_b38, 26},   {"atk_b31", assets::atk_b31, 31},
+      {"atk_b27", assets::atk_b27, 27},   {"atk_b23", assets::atk_b23, 23},
+      {"atk_b22", assets::atk_b22, 22},   {"atk_b17", assets::atk_b17, 18},
+      {"atk_b16", assets::atk_b16, 17},   {"atk_r27", assets::atk_r27, 27},
+      {"atk_r23", assets::atk_r23, 23},   {"atk_r22", assets::atk_r22, 22},
+      {"atk_r19", assets::atk_r19, 20},   {"atk_r16", assets::atk_r16, 16},
+  };
+  static_assert(sizeof fonts / sizeof fonts[0] == 14, "a font was added: pin its height");
+
+  for (auto& f : fonts) {
+    if (f.font->line_height != f.line_height) {
+      fprintf(stderr, "%s: line_height %d, expected %d -- wrong file on the card?\n",
+              f.name, (int)f.font->line_height, f.line_height);
+      ok = false;
+    }
+    lv_font_glyph_dsc_t g;
+    if (!lv_font_get_glyph_dsc(f.font, &g, '0', 0)) {
+      fprintf(stderr, "%s: no glyph for '0'\n", f.name);
+      ok = false;
+    }
+  }
+
+  // The images carry their own dimensions, so a wrong one is caught outright.
+  const struct {
+    const char* name;
+    const lv_img_dsc_t* img;
+    int side;
+  } sized[] = {
+      {"ic_logo_250", assets::ic_logo_250, 250},
+      {"ic_clear_day_104", assets::ic_clear_day_104, 104},
+      {"ic_clear_day_50", assets::ic_clear_day_50, 50},
+      {"ic_arrow_up", assets::ic_arrow_up, 22},
+  };
+  for (auto& s : sized)
+    if (s.img->header.w != s.side || s.img->header.h != s.side) {
+      fprintf(stderr, "%s: loaded %dx%d, expected %dx%d\n", s.name, s.img->header.w,
+              s.img->header.h, s.side, s.side);
+      ok = false;
+    }
+  return ok;
+}
+
 int main() {
   lv_init();
   static lv_disp_draw_buf_t db;
@@ -57,6 +121,15 @@ int main() {
   lv_indev_drv_init(&id);
   id.type = LV_INDEV_TYPE_POINTER; id.read_cb = read;
   lv_indev_drv_register(&id);
+
+  // The real loader, against the real files. Nothing below draws anything legible
+  // without it, so a bad or missing firmware/assets is a failure, not a blank frame.
+  if (!assets::begin()) {
+    fprintf(stderr, "assets: %s\n  run tools/gen_assets.sh\n", assets::error());
+    return 1;
+  }
+  if (!check_assets()) return 1;
+  printf("assets: %u bytes loaded and checked\n", (unsigned)assets::bytes_loaded());
 
   ui::show_main();
   run(200);

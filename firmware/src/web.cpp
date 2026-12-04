@@ -6,7 +6,8 @@
 
 #include "board.h"
 #include "history.h"
-#include "icons/favicon.h"
+#include "assets.h"
+#include "favicon.h"
 #include "net.h"
 #include "sensor.h"
 #include "settings.h"
@@ -78,6 +79,10 @@ void h_status() {
   h += ",\"weather_error\":\"" + esc(net::last_weather_error()) + "\"";
   h += ",\"sensor\":\"" + String(sensor::chip_name()) + "\"";
   h += ",\"storage\":\"" + String(storage_s) + "\"";
+  // The screen is blank-with-a-message when this is not "ok", and the maintainer is
+  // usually not in the house, so it has to be visible from here.
+  h += ",\"assets\":\"" + esc(assets::ready() ? String("ok, ") + String(assets::bytes_loaded() / 1024) + " KB from the card"
+                                                 : String(assets::error())) + "\"";
   h += ",\"backlight\":" + String(board::backlight());
   h += ",\"touch_ok\":" + String(board::touches_accepted());
   h += ",\"touch_filtered\":" + String(board::touches_filtered());

@@ -12,6 +12,7 @@
 namespace storage {
 
 bool begin();                 // mount SD, else LittleFS
+bool ready();   // false when there is neither a card nor a filesystem
 bool on_sd();
 fs::FS& fs();
 const char* medium();         // "microSD" or "internal flash"

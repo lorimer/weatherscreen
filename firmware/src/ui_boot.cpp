@@ -8,7 +8,6 @@
 // the station is plugged in, and the point is to look settled, not to perform. Nothing
 // here blocks start-up: the animation runs on LVGL timers while the network task gets
 // on with Wi-Fi, so it costs no boot time at all.
-#include "icons/logo.h"
 #include "ui.h"
 #include "ui_common.h"
 
@@ -61,7 +60,7 @@ void show_boot(void (*done)()) {
 
   // The mark, centred in the space above the bar.
   lv_obj_t* mark = lv_img_create(boot_scr);
-  lv_img_set_src(mark, &ic_logo_250);
+  lv_img_set_src(mark, assets::ic_logo_250);
   lv_obj_set_style_transform_pivot_x(mark, MARK / 2, 0);
   lv_obj_set_style_transform_pivot_y(mark, MARK / 2, 0);
   lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, (lcd::H - BAR_H - MARK) / 2);
@@ -75,7 +74,7 @@ void show_boot(void (*done)()) {
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_set_pos(bar, 0, lcd::H);
 
-  lv_obj_t* word = label(bar, &atk_b50, col::BG, "OLD MAN WEATHER");
+  lv_obj_t* word = label(bar, assets::atk_b50, col::BG, "OLD MAN WEATHER");
   lv_obj_set_style_text_letter_space(word, 9, 0);
   lv_obj_align(word, LV_ALIGN_CENTER, 6, 0);  // the tracking adds a gap on the right
   lv_obj_set_style_opa(word, LV_OPA_TRANSP, 0);

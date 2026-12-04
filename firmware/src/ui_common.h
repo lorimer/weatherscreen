@@ -2,8 +2,8 @@
 #pragma once
 #include <lvgl.h>
 
+#include "assets.h"
 #include "config.h"
-#include "fonts/fonts.h"
 
 namespace ui {
 

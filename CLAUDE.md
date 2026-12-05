@@ -306,7 +306,9 @@ gravity holding both. What six hours on a plate found that no check had:
    through the cheek that carries the screen's lean, so the top of that cheek bridged
    over the void -- the one overhang on the part. The user's call was to delete the
    pocket outright rather than reshape it (`docs/decisions.md` D-003), which leaves the
-   cheek solid from the plate to the bed and the BME280 with no mount (`OPEN.md` Q-001).
+   cheek solid from the plate to the bed. The sensor then moved into the ballast well,
+   which grew 33 mm to the left to make room for a vented bay without spending any of
+   the ballast (D-004).
 
 The lesson is the same one the firmware bring-up taught: the checks all passed while the
 product did not work, because they tested what had been thought of. Both of these are
@@ -450,7 +452,8 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
       counts as one vote by design. Revisit with real data (parameters are adjustable
       in the web Settings).
 - [ ] Maybe: a snap-on rear cover for the back openings.
-- [ ] The BME280 has no mount since the sensor pocket was deleted: `OPEN.md` Q-001.
+- [ ] The sensor bay is open at the top, so some of the air it sees has been past the
+      electronics: `OPEN.md` Q-004. Check the logged temperature against a thermometer.
 - [ ] The revised body (USB-C window, no pocket) has not been printed. The first body
       was, and fitted; only those two features changed.
 - [ ] The web server is synchronous. Long `/api/correlation` ranges (a year) may block

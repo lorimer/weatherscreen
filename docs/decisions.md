@@ -7,6 +7,33 @@ This file starts on 2026-12-05. The design record from before it is in `CLAUDE.m
 which keeps the narrative of how the firmware, the board change and the case got to
 where they are; it has not been back-filled into numbered decisions here.
 
+## D-005 Reprint the body rather than cut the printed one (2026-12-05)
+
+The first body can be rescued -- the USB-C window is through a 5 mm wall and a rotary
+tool would do it -- but the user chose to reprint. About 5 h for the body alone; the
+retainer is unchanged and the printed one is reused. That is also why D-004 was worth
+doing properly rather than working around the part in hand.
+
+## D-004 The sensor lives in the ballast well (2026-12-05)
+
+The user's instruction after D-003 deleted the pocket: "Adapt the other square in the
+bottom of the box to fit it." That square is the ballast well, which they had not
+identified -- it takes 150-250 g of weights so the case does not tip or slide when the
+screen is tapped.
+
+So the well now has two compartments behind one 4 mm divider: ballast on the right,
+sensor bay on the left, vented out through the back of the base with five 3 x 8 mm
+slots.
+
+**The ballast compartment is exactly the well that was there before.** The bay is new
+territory -- the well grew 33 mm to the left into base that was solid -- rather than a
+slice off the ballast, which would have cost about a quarter of the weight the stability
+requirement depends on. Both compartments are open-topped boxes growing off the bed and
+the vents are slots through vertical walls, so nothing here bridges anything: that is
+the fault in D-003 not being repeated.
+
+Closes `OPEN.md` Q-001.
+
 ## D-003 No sensor pocket on the case (2026-12-05)
 
 The vented BME280 pocket at the rear-left of the base is **deleted**. The user's call

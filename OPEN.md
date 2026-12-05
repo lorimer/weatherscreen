@@ -4,21 +4,10 @@ Questions, unresolved items and stretch goals for the weatherscreen topic. Settl
 things move to `docs/decisions.md`; the longer "ideas not done" list lives in
 `CLAUDE.md`.
 
-## Q-001 Where does the BME280 go? (raised 2026-12-05)
+## Q-001 Where does the BME280 go? -- CLOSED 2026-12-05
 
-D-003 deleted the vented sensor pocket, and nothing replaced it, so the sensor has no
-mount and no vent to room air. The original requirement was to keep it away from the
-electronics' heat, which rules out simply dropping it in the board cavity.
-
-Needs a decision from the user. Options, cheapest first:
-
-- **Nothing in the case.** Hot-glue the BME280 inside the base's rear corner and let it
-  breathe through the back openings. Costs no reprint and no model change; the
-  electronics are 60 mm away and above it, which is the right side of them for heat.
-- **Vent slots plus two posts** in the base's rear wall, no protruding box, so there is
-  nothing for a cheek to bridge over. Needs a model change and a reprint.
-- **A smaller box merged into the cheek** so the cheek stays solid through it. Needs a
-  model change and a reprint, and puts the box back.
+Settled by `docs/decisions.md` D-004: a vented bay in the left-hand end of the ballast
+well. Kept here only as a pointer; delete on the next pass.
 
 ## Q-002 The bottom-edge connector opening (raised 2026-12-05)
 
@@ -27,9 +16,17 @@ another of the same blocks as the battery socket. Nothing in this build plugs in
 Kept because it costs nothing and the first print has it. Delete it on the next change
 to that wall if it is still unused.
 
-## Q-003 Is the first printed body being reused or reprinted? (raised 2026-12-05)
+## Q-003 Reprint or cut the printed body? -- CLOSED 2026-12-05
 
-The two fixes of 2026-12-05 change the body. The printed one can be rescued with a
-rotary tool -- the USB-C window is through a 5 mm wall and the pocket can be cut off --
-or the body can be reprinted (about 5 h of the pair's 5-7). Which one decides whether
-anything else should be bundled into the same reprint.
+Settled by `docs/decisions.md` D-005: reprint the body, reuse the printed retainer.
+
+## Q-004 The sensor bay is open at the top (raised 2026-12-05)
+
+The bay vents to room air through the back of the base, but its top is open to the
+inside of the case, so some of the air it sees has been past the electronics. Closing
+the top would need a 27 mm bridge over the bay -- printable, but a lid is exactly the
+shape that caused the D-003 overhang, so it was left off.
+
+Worth revisiting only if the logged temperature reads high against a known-good
+thermometer in the same room. The sea-level pressure reduction uses temperature, so a
+few degrees of bias there is not nothing.

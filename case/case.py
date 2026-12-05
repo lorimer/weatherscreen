@@ -370,18 +370,47 @@ def stand(shell_world):
     brace = (cq.Workplane("XY").box(STAND_W, 4, 22, centered=(True, False, False))
              .translate((0, BASE_DEPTH - 4, BASE_T - 0.01)))
 
-    # Ballast well in the rear of the base: fill with steel washers, coins or fishing
-    # weights and seal with tape or a little glue.
-    well_outer = (cq.Workplane("XY").box(110, 44, 14, centered=(True, False, False))
-                  .translate((10, BASE_DEPTH - 52, BASE_T - 0.01)))
-    well_inner = (cq.Workplane("XY").box(106, 40, 14, centered=(True, False, False))
-                  .translate((10, BASE_DEPTH - 50, BASE_T + 0.5)))
+    # The well in the rear of the base, in two compartments behind one 4 mm divider:
+    #
+    #   ballast  x -43..63   fill with steel washers, coins or fishing weights and seal
+    #                        with tape or a little glue. This is what stops the case
+    #                        tipping or sliding when the screen is tapped.
+    #   sensor   x -74..-47  the BME280 sits here, vented straight out of the back of
+    #                        the base, open at the top so its wires drop in.
+    #
+    # The ballast compartment is EXACTLY the well that was here before. The bay is new
+    # territory: the well grew 33 mm to the left, into base that was solid, rather than
+    # taking a slice out of the ballast -- which would have cost about a quarter of the
+    # weight the case depends on for stability.
+    #
+    # It replaces the vented box that used to stand at the rear-left corner, deleted on
+    # 2026-12-05 because its interior cut through the left cheek and left the top of
+    # that buttress bridging over the void. Nothing bridges anything here: both
+    # compartments are open-topped boxes growing off the bed, and the vents are slots
+    # through vertical walls.
+    well_y0, well_y1 = BASE_DEPTH - 52, BASE_DEPTH - 8
+    ballast_x, bay_x = (-43.0, 63.0), (-74.0, -47.0)
+    well_h = 14.0
 
-    # There was a vented BME280 pocket at the rear-left corner here. It is gone
-    # (2026-12-05, user's call after seeing the print): its hollow interior cut straight
-    # through the left cheek, which left the top of that buttress bridging over the void
-    # -- the overhang in the first print. Nothing replaces it, so the sensor has no
-    # mount; see OPEN.md.
+    def compartment(x0, x1):
+        return (cq.Workplane("XY")
+                .box(x1 - x0, well_y1 - well_y0 - 4, well_h + 1, centered=False)
+                .translate((x0, well_y0 + 2, BASE_T + 0.5)))
+
+    well_outer = (cq.Workplane("XY")
+                  .box((ballast_x[1] + 2) - (bay_x[0] - 2), well_y1 - well_y0, well_h,
+                       centered=False)
+                  .translate((bay_x[0] - 2, well_y0, BASE_T - 0.01)))
+    well_inner = compartment(*ballast_x).union(compartment(*bay_x))
+
+    # Vents for the bay, out through the back of the base: they cross the bay's own rear
+    # wall, the gap behind it and the rear brace, so the sensor sees room air and not
+    # the air the electronics have warmed. 120 mm^2 of opening, in 3 mm slots so each
+    # one is a trivial bridge.
+    for i in range(5):
+        v = (cq.Workplane("XY").box(3, 14, 8, centered=False)
+             .translate((bay_x[0] + 2.5 + i * 5.0, well_y1 - 2, BASE_T + 3)))
+        well_inner = well_inner.union(v)
 
     notch = (cq.Workplane("XY").box(16, 10, 12, centered=(True, False, False))
              .translate((60, BASE_DEPTH - 6, BASE_T - 0.02)))
@@ -507,6 +536,15 @@ def check_against_model(step_path, sh, ret, body):
             voids = ", ".join(f"z {a[1]:.1f}..{b[0]:.1f}" for a, b in zip(zs, zs[1:]))
             print(f"   y {sy:5.0f}: {len(pieces)} pieces -- OVERHANG over {voids}")
             bad += 1.0
+
+    # The sensor bay has to be an actual cavity with an actual path to room air, so
+    # check both rather than trusting the booleans: the bay's own volume must be empty,
+    # and a rod must run from outside the back of the base into it through a vent.
+    bay = rrect(27.0, 40.0, 0, BASE_T + 0.5, BASE_T + 14.0, x=-60.5, y=85.0).val()
+    bay_rod = rrect(1.0, 18.0, 0, 11.0, 13.0, x=-70.0, y=112.0).val()
+    print("sensor bay:")
+    bad += report("bay cavity is clear", body.val(), bay)
+    bad += report("vent to room air is clear", body.val(), bay_rod)
 
     # Lowering the board in: it travels straight down the track, so sample the path.
     print("lowering the board in (straight down, from clear of the top face):")

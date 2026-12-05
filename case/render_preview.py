@@ -32,8 +32,8 @@ def view(parts, elev, azim, name, title):
     ax.set_title(title)
     fig.savefig(OUT / name, bbox_inches="tight"); plt.close(fig)
 
-body = trimesh.load(OUT / "body_placed.stl")
-retainer = trimesh.load(OUT / "retainer_placed.stl")
+body = trimesh.load(OUT / "body.stl")
+retainer = trimesh.load(OUT / "view_retainer_fitted.stl")
 # Stand-in for the display glass so the front view reads correctly.
 glass = trimesh.creation.box((192.9, 1.0, 110.7))
 import math
@@ -47,7 +47,7 @@ parts = [(body, "#E8E2D6"), (retainer, "#B9B0A0"), (glass, "#1d1d22")]
 view(parts, 12, -70, "preview_front.png", "Front three-quarter (retainer fitted, top strip)")
 view(parts, 0, 0, "preview_side.png", "Side (18 deg tilt)")
 view(parts, 25, 60, "preview_back.png", "Back: service opening, ballast well, sensor pocket")
-view([(trimesh.load(OUT / "body_placed.stl"), "#E8E2D6")], 55, -90,
+view([(body, "#E8E2D6")], 55, -90,
      "preview_open.png", "Top open, retainer out: the board drops in here")
 view([(trimesh.load(OUT / "retainer.stl"), "#B9B0A0")], 35, -60,
      "preview_retainer.png", "Retainer, as printed: four ribs bear on the PCB back")

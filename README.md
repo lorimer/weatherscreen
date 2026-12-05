@@ -145,8 +145,10 @@ the unit has to be reachable in person to do it. An ordinary code change does no
 
 ## 4. Print the case
 
-`case/out/body.stl` and `case/out/retainer.stl` (STEP files are there too). Two parts
-and nothing to fasten them with. Edit the parameters at the top of `case/case.py`
+**Two files, and only two:** `case/out/body.stl` and `case/out/retainer.stl` (with
+`.step` beside each). Everything else in that folder is `view_*` -- geometry
+`render_preview.py` draws the pictures from -- or the pictures themselves. Nothing to
+fasten the two parts with. Edit the parameters at the top of `case/case.py`
 (tilt, wall, clearance) and re-run `python3 case.py` to regenerate them.
 
 | Part | Size | Orientation | Notes |

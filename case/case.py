@@ -6,8 +6,7 @@ Elecrow CrowPanel ESP32 HMI 7.0" (DIS08070H, 800x480).
 Two printed parts and NO fasteners of any kind:
 
   1. body      - the whole case in one piece: bezel, board cavity, sloped back, side
-                 cheeks, base, ballast well and the vented sensor pocket. Prints base
-                 down.
+                 cheeks, base and the ballast well. Prints base down.
   2. retainer  - drops into the open top AFTER the board and holds it. Its four ribs
                  press the PCB back against the body's front datum ribs; its edges run
                  in grooves in the side walls; its top flange closes the slot and
@@ -55,9 +54,30 @@ PCB = dict(x0=-90.5, x1=90.5, y0=-51.71, y1=52.29)
 PCB_FRONT_Z = -3.80             # the face the body's front ribs bear on
 PCB_BACK_Z = -5.40              # the face the retainer's ribs bear on (1.6 mm of FR4)
 DEEPEST_PART_Z = -10.92         # tallest connectors (the left-edge USB-C shell)
-# Connectors, by the edge they face. USB-C is on the LEFT edge here, not the right.
-USB_PORTS = [dict(edge="left", x0=-90.11, x1=-81.41, y0=-32.68, y1=-24.68),
-             dict(edge="bottom", x0=41.06, x1=49.06, y0=-51.53, y1=-42.83)]
+# Openings through a wall for a connector, by the edge they face.
+#
+# The left edge carries TWO look-alike blocks, and this is where the first printed case
+# went wrong (found by hand on 2026-12-05, after a 6 hour print): it opened the wall at
+# the lower one, which is the battery socket, and left the USB-C port -- 28.3 mm, or
+# 1.11 in, higher up -- walled in. Telling them apart from the STEP alone:
+#
+#   USB-C      y  -4.88..+4.06   z  -8.60.. -4.40   7.3 x 8.9 x 4.2, and the only one
+#                                                   with a 4.6 x 6.7 x 0.7 tongue in it
+#   battery    y -32.68..-24.68  z -10.92.. -5.39   8.7 x 8.0 x 5.5, hollow, no tongue
+#
+# The tongue is the test. Both blocks are connector-shaped and the battery socket is the
+# bigger of the two, so size is no guide at all.
+EDGE_OPENINGS = [dict(what="USB-C power", edge="left",
+                      x0=-90.32, x1=-83.02, y0=-4.88, y1=4.06, z0=-8.60, z1=-4.40),
+                 # Bottom edge, x 41.06..49.06: another of the same blocks. Nothing in
+                 # this build plugs into it; the opening is kept because it costs
+                 # nothing and the first print has it.
+                 dict(what="unused connector", edge="bottom",
+                      x0=41.06, x1=49.06, y0=-51.53, y1=-42.83)]
+# What has to fit through the USB-C aperture is not the receptacle (8.94 x 3.2) but the
+# overmoulded body of a right-angle plug, which is roughly twice as thick. The aperture
+# is sized from this envelope and --check pushes the envelope through it.
+PLUG_W, PLUG_T, PLUG_REACH = 13.0, 7.5, 25.0
 # HY2.0 headers (I2C for the BME280, UART, GPIO) all sit along the TOP edge, which the
 # open top now leaves reachable.
 HEADERS = [(-17.86, -5.86), (14.14, 26.14), (46.14, 58.14)]
@@ -195,14 +215,25 @@ def shell():
     for cx in (-50.0, 0.0, 50.0):
         body = body.cut(rrect(46, 78, 6, BACK_Z - 1, -INNER_DEPTH + 0.01, x=cx, y=-2))
 
-    # USB-C is on the LEFT edge of this board and the second port on the BOTTOM edge,
-    # so both get a slot through the side wall rather than the back.
-    for u in USB_PORTS:
+    # USB-C faces out of the LEFT edge of this board, so it gets a slot through the side
+    # wall rather than the back. See EDGE_OPENINGS for which block is which.
+    for u in EDGE_OPENINGS:
         cx, cy = (u["x0"] + u["x1"]) / 2, (u["y0"] + u["y1"]) / 2
         w = (u["x1"] - u["x0"]) + 8
         h = (u["y1"] - u["y0"]) + 8
         if u["edge"] == "left":
-            body = body.cut(rrect(40, h, 3, DEEPEST_PART_Z - 3, PCB_FRONT_Z, x=-OUTER_W / 2 + 10, y=cy))
+            # Only the side wall stands between the connector and the room -- the board
+            # cavity is already open from z -3.0 back -- so this is one window through
+            # that wall, sized for a plug rather than for the socket.
+            #
+            # Two things bound it. It stops at x = -CAV_X so the front datum rib, which
+            # starts exactly there, is untouched; and it stops 0.2 mm above the
+            # retainer's groove, so the retainer's edge still has an unbroken channel to
+            # run in. Those two leave a window 9.3 x 18 mm for a 7.5 x 13 mm plug.
+            ap_x0, ap_x1 = -OUTER_W / 2 - 1.0, -CAV_X + 0.01
+            body = body.cut(slab(ap_x1 - ap_x0, cy - 9.0, cy + 9.0,
+                                 RETAINER_Z + SLIDE_CLEAR + 0.2, -2.2,
+                                 x=(ap_x0 + ap_x1) / 2, r=2.0))
         else:
             body = body.cut(rrect(w, 40, 3, DEEPEST_PART_Z - 3, PCB_FRONT_Z, x=cx, y=-OUTER_H / 2 + 10))
 
@@ -299,7 +330,7 @@ def local_to_world(X, Y, Z):
 
 # --------------------------------------------------------------------------- the stand
 def stand(shell_world):
-    """Sloped plate, cheeks, base, ballast well and sensor pocket.
+    """Sloped plate, cheeks, base and ballast well.
 
     Unions into the shell: one piece, nothing to fasten. No bosses any more -- the four
     M3 x 12 that used to hold the two parts together have nothing left to do.
@@ -346,25 +377,17 @@ def stand(shell_world):
     well_inner = (cq.Workplane("XY").box(106, 40, 14, centered=(True, False, False))
                   .translate((10, BASE_DEPTH - 50, BASE_T + 0.5)))
 
-    # Vented BME280 pocket at the rear-left corner, open to room air and closed to the
-    # case interior except for a cable hole.
-    px0, py0 = -OUTER_W / 2, BASE_DEPTH - 32
-    pocket_outer = cq.Workplane("XY").box(34, 32, 20, centered=False).translate((px0, py0, BASE_T - 0.01))
-    pocket_inner = cq.Workplane("XY").box(26, 26, 30, centered=False).translate((px0 + 3, py0 + 3, BASE_T))
-    vents = None
-    for i in range(5):
-        v = cq.Workplane("XY").box(10, 2.2, 11, centered=False).translate((px0 - 1, py0 + 5 + i * 4.6, BASE_T + 4))
-        vents = v if vents is None else vents.union(v)
-    for i in range(5):
-        v = cq.Workplane("XY").box(2.2, 10, 11, centered=False).translate((px0 + 5 + i * 5, py0 + 26, BASE_T + 4))
-        vents = vents.union(v)
+    # There was a vented BME280 pocket at the rear-left corner here. It is gone
+    # (2026-12-05, user's call after seeing the print): its hollow interior cut straight
+    # through the left cheek, which left the top of that buttress bridging over the void
+    # -- the overhang in the first print. Nothing replaces it, so the sensor has no
+    # mount; see OPEN.md.
 
     notch = (cq.Workplane("XY").box(16, 10, 12, centered=(True, False, False))
              .translate((60, BASE_DEPTH - 6, BASE_T - 0.02)))
 
-    s = (base.union(ramp).union(plate_w).union(cheeks).union(brace).union(well_outer).union(pocket_outer)
-         .cut(well_inner).cut(pocket_inner).cut(vents).cut(notch))
-    s = s.cut(cq.Workplane("XY").box(8, 7, 7).translate((px0 + 34, py0 + 13, BASE_T + 9)))  # cable hole
+    s = (base.union(ramp).union(plate_w).union(cheeks).union(brace).union(well_outer)
+         .cut(well_inner).cut(notch))
     s = s.cut(shell_world)          # never intrude on the shell or its cavity
     for fx in (-OUTER_W / 2 + 10, OUTER_W / 2 - 10):
         for fy in (10, BASE_DEPTH - 10):
@@ -451,6 +474,39 @@ def check_against_model(step_path, sh, ret, body):
     bad += report("whole body vs board", body.val(), place(cq.Workplane(obj=board)).val())
     bad += report("retainer vs board", ret.val(), board)
     bad += report("shell vs retainer", sh.val(), ret.val())
+
+    # Can a plug get in? The envelope of a right-angle USB-C plug, pushed from 25 mm
+    # outside the wall until it is home against the receptacle's face. v1 of this case
+    # cut the wall at the battery socket instead and nobody noticed until it was
+    # printed, so this is checked now rather than reasoned about.
+    u = EDGE_OPENINGS[0]
+    cy, axis = (u["y0"] + u["y1"]) / 2, (u["z0"] + u["z1"]) / 2
+    plug = rrect(PLUG_REACH, PLUG_W, 2.0, axis - PLUG_T / 2, axis + PLUG_T / 2,
+                 x=u["x0"] - PLUG_REACH / 2, y=cy).val()
+    print(f"{u['what']}: receptacle face x {u['x0']:.2f}, axis y {cy:.2f} z {axis:.2f}; "
+          f"plug envelope {PLUG_W:.0f} x {PLUG_T:.1f} mm, {PLUG_REACH:.0f} mm of it")
+    bad += report("plug envelope vs body", body.val(), plug)
+
+    # The left cheek used to be cut through by the sensor pocket's interior, which left
+    # its top bridging over the void. Sample columns up it and count the PIECES the
+    # column breaks into: one piece means material all the way from the bed, two or more
+    # means a void with printed plastic over it. (Comparing volume against the column's
+    # height does not work here -- the cheek's top face is a 69 degree slope, so a
+    # column always loses a wedge and always looks short.)
+    print("left cheek, continuity from the bed up (0.6 mm columns):")
+    for sy in (88.0, 96.0, 104.0, 110.0):
+        col = cq.Workplane().box(0.6, 0.6, 400).translate((-82.5, sy, 200)).val()
+        pieces = body.val().intersect(col).Solids()
+        if not pieces:
+            print(f"   y {sy:5.0f}: nothing there")
+            continue
+        zs = sorted((p.BoundingBox().zmin, p.BoundingBox().zmax) for p in pieces)
+        if len(pieces) == 1:
+            print(f"   y {sy:5.0f}: one piece, z {zs[0][0]:5.1f}..{zs[0][1]:5.1f}  supported")
+        else:
+            voids = ", ".join(f"z {a[1]:.1f}..{b[0]:.1f}" for a, b in zip(zs, zs[1:]))
+            print(f"   y {sy:5.0f}: {len(pieces)} pieces -- OVERHANG over {voids}")
+            bad += 1.0
 
     # Lowering the board in: it travels straight down the track, so sample the path.
     print("lowering the board in (straight down, from clear of the top face):")

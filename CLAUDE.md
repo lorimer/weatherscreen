@@ -43,10 +43,14 @@ Direction A (cloud gent) is the chosen one; its Boot artboard is exported to
   - the screens were rendered from the real LVGL code on a PC (`firmware/test/host`);
   - the web page was tested in headless Chrome against a mock API (`firmware/test/web`);
   - the case was measured and checked against **Elecrow's** STEP model -- clearances
-    when seated and the insertion path of both parts -- and the meshes are watertight
-    single bodies. It has never been printed.
-- Next step on the user's side: buy parts, print, flash, and work through the
-  first-power-on checklist in README §6.
+    when seated and the insertion path of both parts.
+- **The case has been printed** (2026-12-05, X1 Carbon, both parts on one plate). It
+  fits and goes together as designed. Two faults, both in the body and both now fixed:
+  the wall was opened at the battery socket instead of the USB-C port, and the sensor
+  pocket undercut the left buttress. See "What the first print found".
+- Next step on the user's side: flash, assemble, and work through the first-power-on
+  checklist in README §6. The case is printed; whether the revised body gets reprinted
+  or the printed one gets cut is `OPEN.md` Q-003.
 
 ### What the hardware bring-up found (2026-11-07)
 
@@ -230,8 +234,11 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
 - **The card slot is SPI**, not SDMMC behind an expander, so `board::has_sd_slot()` and
   `board::sd_cs_high()` became `board::mount_sd()`/`sd_fs()`/`sd_total_bytes()`/
   `sd_used_bytes()`. storage.cpp no longer knows how any slot is wired.
-- **USB-C is on the LEFT edge**, and the second port on the bottom. The card inserts
-  from the bottom edge. The HY2.0 headers (I2C for the BME280) are along the top.
+- **USB-C is on the LEFT edge**, at the **upper** of the two sockets there -- centred on
+  y = -0.41, level with the middle of the screen. The lower one, 28.3 mm (1.11 in) down,
+  is the **battery socket**; mixing them up cost a print (see the gotchas). There is a
+  third block of the same kind on the bottom edge, unused here. The card inserts from
+  the bottom edge. The HY2.0 headers (I2C for the BME280) are along the top.
 
 ## The case: no fasteners (2026-12-04)
 
@@ -285,6 +292,27 @@ the fit, and all fixed here:
   top face), and the retainer now prints flat, plate down, ribs up, with nothing
   overhanging but the 2.1 mm the bezel lip cantilevers off the flange.
 
+### What the first print found (2026-12-05)
+
+It printed and assembled correctly -- board down the track, retainer in behind it,
+gravity holding both. What six hours on a plate found that no check had:
+
+1. **The USB-C wall opening was cut at the wrong connector.** The left edge carries two
+   look-alike blocks and the case opened onto the lower one, the battery socket, leaving
+   the USB-C port walled in 28.3 mm higher up. `--check` had never asked whether a plug
+   could reach anything; it only asked whether the parts collided. It now pushes a
+   7.5 x 13 mm right-angle-plug envelope through the aperture.
+2. **The sensor pocket undercut the left buttress.** The pocket's hollow interior cut
+   through the cheek that carries the screen's lean, so the top of that cheek bridged
+   over the void -- the one overhang on the part. The user's call was to delete the
+   pocket outright rather than reshape it (`docs/decisions.md` D-003), which leaves the
+   cheek solid from the plate to the bed and the BME280 with no mount (`OPEN.md` Q-001).
+
+The lesson is the same one the firmware bring-up taught: the checks all passed while the
+product did not work, because they tested what had been thought of. Both of these are
+now checked, and the first one is checked by pushing a *plug* through rather than by
+re-reading the coordinates that were wrong in the first place.
+
 ## Hardware facts: Elecrow CrowPanel 7.0" (from github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480)
 - ESP32-S3-WROOM-1-N4R8: 4 MB flash, 8 MB octal PSRAM. Partition table
   `partitions_4mb.csv`: two 1,966,080 app slots, 128 KB LittleFS, 64 KB core dump.
@@ -315,6 +343,15 @@ the fit, and all fixed here:
     boxes, for exactly this reason.
   - Their four corner spacers and three acrylic plates are their own enclosure and are
     filtered out by `load_board()`; this case replaces them.
+  - **Three look-alike connector blocks**, and nothing but the tongue tells them apart:
+
+    | | y | z | size | what |
+    |---|---|---|---|---|
+    | left, upper | -4.88..+4.06 | -8.60..-4.40 | 7.3 x 8.9 x 4.2 | **USB-C**, has a 4.6 x 6.7 x 0.7 tongue |
+    | left, lower | -32.68..-24.68 | -10.92..-5.39 | 8.7 x 8.0 x 5.5 | battery socket, hollow |
+    | bottom | -51.53..-42.83 | -10.92..-5.39 | 8.0 x 8.7 x 5.5 | unused here |
+
+    The battery socket is the *bigger* of the two on the left, so size is no guide.
 
 ## Hardware facts: Waveshare 7B (env waveshare) (github.com/waveshareteam/ESP32-S3-Touch-LCD-7B)
 - RGB pins, 30 MHz pclk, porches: see `config.h`. I2C SDA 8 / SCL 9. GT911 at 0x5D
@@ -396,6 +433,10 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
   encoding and keeps the body streamable. The geocoding endpoint sends a Content-Length,
   so it always worked -- which is why location search succeeded while the dashboard
   stayed empty. Found on hardware 2026-11-07; it would have failed on the 7B too.
+- **Elecrow's STEP has three connector blocks that look alike**, and the biggest one on
+  the left edge is the battery socket, not USB-C. The only thing that distinguishes the
+  USB-C receptacle in their model is the 4.6 x 6.7 x 0.7 tongue inside it. Picking by
+  size or by "it must be the obvious one" cost a 6 hour print on 2026-12-05.
 - The PlatformIO registry was blocked in the original sandbox, so libraries come from
   GitHub URLs in platformio.ini (LVGL v8.3.11, ArduinoJson v7.4.2). That works anywhere.
 
@@ -409,8 +450,8 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
       counts as one vote by design. Revisit with real data (parameters are adjustable
       in the web Settings).
 - [ ] Maybe: a snap-on rear cover for the back openings.
-- [ ] The case has never been printed. The two parts are verified against Elecrow's
-      STEP (clearances and both insertion paths) and the overhangs were reasoned
-      through, but no slicer has seen them.
+- [ ] The BME280 has no mount since the sensor pocket was deleted: `OPEN.md` Q-001.
+- [ ] The revised body (USB-C window, no pocket) has not been printed. The first body
+      was, and fitted; only those two features changed.
 - [ ] The web server is synchronous. Long `/api/correlation` ranges (a year) may block
       the net task for a second or two; fine, but watch the WDT if ranges grow.

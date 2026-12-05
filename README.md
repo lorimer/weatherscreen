@@ -25,8 +25,8 @@ gesture: tap a number.
 - **Hands-off maintenance.** A password-protected web page, over-the-air updates with
   automatic rollback, a fallback hotspot if Wi-Fi is lost, and dimming at sunset.
 - **Printable case.** A tabletop stand at an 18° tilt holds the glass flush with the front,
-  with a ballast well and a vented sensor pocket. Two printed parts and **no screws**:
-  the display is lowered in from the top and a retainer drops in behind it.
+  with a ballast well in the base. Two printed parts and **no screws**: the display is
+  lowered in from the top and a retainer drops in behind it.
 
 | Tap feedback | First-time setup | Maintenance (hold the date 10 s) |
 |---|---|---|
@@ -94,7 +94,7 @@ screws, nuts or inserts of any kind.
 | **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The USB-C port faces sideways out of the **left** edge inside the case, so a straight plug won't fit. |
 | 4 x 3/8 in (10 mm) self-adhesive rubber feet | Stop it sliding when tapped. |
 | Ballast: about 5-9 oz (150-250 g) of steel washers, coins or fishing weights | Goes in the well in the rear of the base. |
-| Female-female jumper wires, about 6 in (15 cm) | To extend Waveshare's HY2.0-to-DuPont cable to the sensor pocket. |
+| Female-female jumper wires, about 6 in (15 cm) | To extend the board's HY2.0-to-DuPont cable to wherever the sensor sits. |
 
 ## 2. Wiring
 
@@ -171,6 +171,8 @@ sending the job through a Bambu account.
    slice.
 2. **Export plate sliced file** -- a `.gcode.3mf` -- straight onto the microSD card.
    (The "Print" button is the one that needs the account. This is not it.)
+   Both parts came off an X1 Carbon on 2026-12-05 at these settings, so they are known
+   to print; the body has changed twice since (`docs/decisions.md` D-002, D-003).
 3. Put the card in the printer, and pick the file from the touchscreen's SD tab.
 
 **Put both parts on one plate.** Add `retainer.stl` to the same plate as the body,
@@ -190,8 +192,8 @@ sanity check on what the slicer tells you):
 
 | | body | retainer | plate |
 |---|---|---|---|
-| Solid part | 283 cm3 | 56 cm3 | 339 cm3 |
-| Extruded | 151 cm3 | 32 cm3 | **183 cm3 = about 8 oz (230 g)** |
+| Solid part | 280 cm3 | 56 cm3 | 336 cm3 |
+| Extruded | 150 cm3 | 32 cm3 | **182 cm3 = about 8 oz (226 g)** |
 | Layers at 0.2 mm | 604 | 75 | 604 |
 | Extrusion path | 1.8 km | 0.4 km | 2.2 km |
 
@@ -218,7 +220,10 @@ body, and the retainer drops in behind it and holds it there.
    once the board is in the case the card cannot be reached or removed -- see the note
    below. Write it with `tools/sdcard.sh` before you start.
 2. Plug the right-angle USB-C cable into the board's **left-hand** port, angled toward
-   the back, and the HY2.0 cable into the I2C header on the top edge.
+   the back, and the HY2.0 cable into the I2C header on the top edge. The USB-C port is
+   the **upper** of the two sockets on that edge, level with the middle of the screen;
+   the lower one, about 1 in (28 mm) down, is the battery socket and the case does not
+   open onto it.
 3. Lower the display into the open top of the body, glass forward, and feed both cables
    out through the openings in the back as it goes down. It travels down a track: two
    ribs behind the bezel bear on the front of the PCB, outboard of the display module.
@@ -229,8 +234,11 @@ body, and the retainer drops in behind it and holds it there.
    grooves in the side walls; push it down until its top flange is flush with the top
    face of the case, where it becomes the top strip of the bezel. Its four ribs now
    press the back of the PCB, and its flange caps the board so it cannot lift out.
-5. Fix the BME280 in the vented rear-left pocket (a dab of hot glue on the edge, not
-   over the sensor) and run its wires in through the back.
+5. Fix the BME280 in the rear-left corner of the base, as far from the board as the
+   wires allow, and run them in through one of the back openings. A dab of hot glue on
+   the edge of the breakout, **not** over the sensor itself. There is no dedicated
+   pocket for it: the vented box that used to be there was deleted on 2026-12-05 (it
+   undercut the left buttress), and nothing has replaced it yet -- `OPEN.md` Q-001.
 6. Fill the ballast well, cover it with tape, and stick on the rubber feet. Run the USB
    cable out through the notch in the back wall.
 

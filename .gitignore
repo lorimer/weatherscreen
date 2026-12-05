@@ -7,3 +7,4 @@ tools/fonts/
 case/__pycache__/
 __pycache__/
 tools/package*.json
+.worktrees/

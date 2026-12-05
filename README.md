@@ -165,21 +165,29 @@ An STL on the card will not print: the printer has no slicer in it and its file 
 only lists sliced files. Slicing happens on the PC either way -- what the card avoids is
 sending the job through a Bambu account.
 
-1. Open `body.stl` in Bambu Studio or OrcaSlicer. **You do not have to sign in**, and the
-   printer does not have to be bound to this computer; pick the X1 Carbon profile and
-   your nozzle (0.4 mm) by hand, and the filament, then slice.
+1. Open **both** STLs on one plate in Bambu Studio or OrcaSlicer (see below). **You do
+   not have to sign in**, and the printer does not have to be bound to this computer:
+   pick the X1 Carbon profile, your nozzle (0.4 mm) and your filament by hand, then
+   slice.
 2. **Export plate sliced file** -- a `.gcode.3mf` -- straight onto the microSD card.
    (The "Print" button is the one that needs the account. This is not it.)
 3. Put the card in the printer, and pick the file from the touchscreen's SD tab.
-4. Repeat for `retainer.stl`.
 
-One per plate. They would both fit on the 10 in (256 mm) bed together, but the body is
-the long print of the two and there is no reason to risk it for a part that takes an
-hour.
+**Put both parts on one plate.** Add `retainer.stl` to the same plate as the body,
+side by side front-to-back: 7.5 x 8.8 in (191.7 x 224.1 mm) of the 10 x 10 in
+(256 x 256 mm) bed, with 1.25 in (32 mm) to spare. Use Auto arrange so it keeps clear
+of the plate's excluded corner, then check it has not reoriented either part.
 
-The body is the whole case in one piece -- bezel, board cavity, back, base, ballast well
-and sensor pocket -- so it is a long print, but it needs no supports and nothing is
-glued or screwed to it. It fits a 10 in (256 mm) bed with room to spare.
+Two parts on one plate costs almost no extra time here, and it is *safer* than two jobs,
+not riskier. The retainer is only 0.6 in (15 mm) tall: at 0.2 mm layers it is finished
+and intact at layer 75 of the body's 604. After that the body prints on alone. So a
+failure in the body's last 88 % of height costs you only the body, and you never have to
+be at the printer to start a second job.
+
+**Read the time estimate before you start.** The body is a 283 cm3 part 4.8 in tall and
+it is the whole job; if the slicer comes back over the window you have, the levers in
+order of effect are 0.28 mm layers, 3 walls, 15 % infill. Nothing here is threaded or
+loaded -- the retainer carries about 1 N -- so all three are safe on this case.
 
 PETG or PLA both work. The glass sits flush on a 1/8 in (3 mm) ledge with 0.014 in
 (0.35 mm) clearance. If your printer runs tight, increase `CLEAR` in `case.py`: the

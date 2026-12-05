@@ -32,8 +32,8 @@ def view(parts, elev, azim, name, title):
     ax.set_title(title)
     fig.savefig(OUT / name, bbox_inches="tight"); plt.close(fig)
 
-tray = trimesh.load(OUT / "tray_placed.stl")
-stand = trimesh.load(OUT / "stand_placed.stl")
+body = trimesh.load(OUT / "body_placed.stl")
+retainer = trimesh.load(OUT / "retainer_placed.stl")
 # Stand-in for the display glass so the front view reads correctly.
 glass = trimesh.creation.box((192.9, 1.0, 110.7))
 import math
@@ -43,9 +43,12 @@ t = math.radians(case.TILT_DEG)
 x, y, z = case.local_to_world(0, 0, -0.5)
 R = trimesh.transformations.rotation_matrix(-t, [1, 0, 0])
 glass.apply_transform(R); glass.apply_translation((x, y, z))
-parts = [(tray, "#E8E2D6"), (stand, "#C9C1B0"), (glass, "#1d1d22")]
-view(parts, 12, -70, "preview_front.png", "Front three-quarter")
+parts = [(body, "#E8E2D6"), (retainer, "#B9B0A0"), (glass, "#1d1d22")]
+view(parts, 12, -70, "preview_front.png", "Front three-quarter (retainer fitted, top strip)")
 view(parts, 0, 0, "preview_side.png", "Side (18 deg tilt)")
 view(parts, 25, 60, "preview_back.png", "Back: service opening, ballast well, sensor pocket")
-view([(trimesh.load(OUT / "front_tray.stl"), "#E8E2D6")], -60, -90, "preview_tray_back.png", "Front tray from behind")
+view([(trimesh.load(OUT / "body_placed.stl"), "#E8E2D6")], 55, -90,
+     "preview_open.png", "Top open, retainer out: the board drops in here")
+view([(trimesh.load(OUT / "retainer.stl"), "#B9B0A0")], 35, -60,
+     "preview_retainer.png", "Retainer, as printed: four ribs bear on the PCB back")
 print("ok")

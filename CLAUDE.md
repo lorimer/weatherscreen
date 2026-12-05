@@ -42,7 +42,9 @@ Direction A (cloud gent) is the chosen one; its Boot artboard is exported to
     Python port in `tools/analyze.py` matches the C++ exactly;
   - the screens were rendered from the real LVGL code on a PC (`firmware/test/host`);
   - the web page was tested in headless Chrome against a mock API (`firmware/test/web`);
-  - the case was checked for collisions against Waveshare's STEP model.
+  - the case was measured and checked against **Elecrow's** STEP model -- clearances
+    when seated and the insertion path of both parts -- and the meshes are watertight
+    single bodies. It has never been printed.
 - Next step on the user's side: buy parts, print, flash, and work through the
   first-power-on checklist in README §6.
 
@@ -164,7 +166,8 @@ firmware/src/
 firmware/assets/  what goes on the card: 14 .font + 24 .img, committed so a card can be
                   written without Node or Pillow (tools/gen_assets.sh, tools/sdcard.sh)
 firmware/test/    test_pain.cpp, test_trends.cpp, host/ (screen renderer), web/ (mock API + Playwright)
-case/case.py      CadQuery: front_tray + stand; --check runs a clearance check vs the STEP
+case/case.py      CadQuery: body + retainer, no fasteners; --check measures clearances
+                  and both insertion paths against Elecrow's STEP
 tools/analyze.py  Python port of the analysis (verified identical output)
 ```
 
@@ -230,6 +233,58 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
 - **USB-C is on the LEFT edge**, and the second port on the bottom. The card inserts
   from the bottom edge. The HY2.0 headers (I2C for the BME280) are along the top.
 
+## The case: no fasteners (2026-12-04)
+
+The user had no screws on hand and asked whether the case could do without them, then
+chose the unconstrained version of that: **one big part is fine, awkward assembly is
+fine, and the SD card never has to come out again** ("once this works, it will likely
+never be touched again"). An X1 Carbon prints it. So the case is now:
+
+- **body** -- the whole case in one piece: bezel, board cavity, back, base, ballast well
+  and sensor pocket. The top is **open**: every pocket runs out through the top face.
+- **retainer** -- drops into the same opening after the board, four ribs pressing the
+  back of the PCB, edges running in grooves in the side walls, top flange closing the
+  slot and becoming the top strip of the bezel. Held in by its own weight.
+
+Vertical insertion is the whole trick. A rib that the board slides *along* never has to
+be flexed, snapped or threaded past anything, so no part of this design depends on the
+fatigue behaviour of printed plastic. What it costs: a rib at a given x is swept by the
+**entire height** of the board, so it is only legal in a corridor that is clear for all
+of it -- which is why the rib positions are measured (`CORRIDORS` in `case.py`) rather
+than chosen. The case leans back 18 degrees, so 31 % of the display's weight presses it
+onto those ribs and 95 % shears down into the cavity floor; nothing has to grip.
+
+### Three faults the old screwed design had, found while replacing it
+
+Worth recording because `--check` found none of them until it was asked the right
+question:
+
+1. **The board could not be installed at all.** The back opening was 150 x 78 (169 mm
+   diagonal) and the front recess 165.6 mm, against a 181 mm board. It had never been
+   checked for an insertion *path*, only for clearance once seated. `--check` now
+   samples both parts being lowered in from 120 mm clear.
+2. **The "locating lip" the README told you to tighten the screws against did not
+   exist.** The 181.7 mm board-cavity cut had removed it. The four M3 bosses were the
+   only front-to-back datum there was, so deleting the screws meant inventing a
+   replacement datum, not just deleting features.
+3. **The card could never be withdrawn** -- the base plate crosses the bottom of the
+   board, 96.7 mm^3 of it, and the card got 5.2 mm of its 15 mm travel. Now a stated
+   property rather than a surprise: write the card before assembly.
+
+And three the new design introduced, all found by reasoning about the print rather than
+the fit, and all fixed here:
+
+- Printed base down, the back wall stands 18 degrees off vertical, so the single 150 mm
+  service opening became a 150 mm lintel to bridge. Now three 46 mm openings.
+- The shell's underside is only 18 degrees off *horizontal*, leaning out over a 22 mm
+  wedge of air above the base. Now filled with a ramp -- and the base widened from 170
+  to the shell's full 191.7 mm, so the shell no longer starts in mid-air either side.
+- The retainer's flange reached 5 mm behind its own plate, so the part could not lie
+  flat on anything. That 4.7 mm of dead space moved into the body (a ledge across the
+  top of the back wall, which also closes what would have been a 5 mm slot across the
+  top face), and the retainer now prints flat, plate down, ribs up, with nothing
+  overhanging but the 2.1 mm the bezel lip cantilevers off the flange.
+
 ## Hardware facts: Elecrow CrowPanel 7.0" (from github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480)
 - ESP32-S3-WROOM-1-N4R8: 4 MB flash, 8 MB octal PSRAM. Partition table
   `partitions_4mb.csv`: two 1,966,080 app slots, 128 KB LittleFS, 64 KB core dump.
@@ -244,12 +299,22 @@ HMI 7.0"**, module DIS08070H. What that cost, and what to know:
 - Backlight is plain PWM on GPIO 2 and is **not** inverted, unlike the Waveshare.
 - TF card on SPI: SCK 12, MOSI 11, MISO 13, CS 10.
 - Mechanical, measured from their STEP with `case.py --check`, not from the outline
-  drawing: display module 164.86 x 100.55 with **square corners**, PCB 181 x 104, four
-  3.2 mm holes on a 174 x 97 grid at x = +/-87, deepest part 10.93 mm behind the glass.
-  **Their STEP has the module and the PCB interpenetrating** -- they did not cut the
-  board where the display sits -- so do not trust the module's 6.35 mm as clearance.
-  The board has no threaded tabs, so the screws come from behind into bosses that fill
-  the empty space in FRONT of the board at x = +/-87.
+  drawing. Body-local coords: X right, Y up the screen, Z toward the viewer, Z = 0 at
+  the front of the glass.
+  - Display module 164.86 x 100.55 with **square corners** (no corner radius).
+  - PCB 181 x 104, front face at Z = **-3.80**, bare FR4 rear face at Z = **-5.40**.
+  - Deepest part Z = **-10.92** (the USB-C shell, and the HY2.0 headers reach -10.40).
+  - The PCB is **not centred on the glass**: its centre sits 0.29 mm above it.
+  - Four 3.2 mm holes on a 174 x 97 grid at x = +/-87. **Unused now** -- the case has no
+    fasteners.
+  - **Their STEP has the module and the PCB interpenetrating** -- they did not cut the
+    board where the display sits -- so do not trust the module's 6.35 mm as a depth, and
+    do not take a solid's bounding box for a face. The PCB solid's bounding box says
+    -7.40, but that is one local protrusion at x -42..-32; the actual rear face is
+    -5.40. `case.py` bears on faces found by scanning 1 mm columns, not on bounding
+    boxes, for exactly this reason.
+  - Their four corner spacers and three acrylic plates are their own enclosure and are
+    filtered out by `load_board()`; this case replaces them.
 
 ## Hardware facts: Waveshare 7B (env waveshare) (github.com/waveshareteam/ESP32-S3-Touch-LCD-7B)
 - RGB pins, 30 MHz pclk, porches: see `config.h`. I2C SDA 8 / SCL 9. GT911 at 0x5D
@@ -343,6 +408,9 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
 - [ ] Maybe: the trend reacts slowly to a quick burst of high scores, because a burst
       counts as one vote by design. Revisit with real data (parameters are adjustable
       in the web Settings).
-- [ ] Maybe: a snap-on rear cover for the stand; a heat-set-insert option in case.py.
+- [ ] Maybe: a snap-on rear cover for the back openings.
+- [ ] The case has never been printed. The two parts are verified against Elecrow's
+      STEP (clearances and both insertion paths) and the overhangs were reasoned
+      through, but no slicer has seen them.
 - [ ] The web server is synchronous. Long `/api/correlation` ranges (a year) may block
       the net task for a second or two; fine, but watch the WDT if ranges grow.

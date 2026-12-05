@@ -1,25 +1,39 @@
 #!/usr/bin/env python3
 """
 Old Man Weather - 3D-printed tabletop case for the
-Waveshare ESP32-S3-Touch-LCD-7B (7", 1024x600).
+Elecrow CrowPanel ESP32 HMI 7.0" (DIS08070H, 800x480).
 
-Two printed parts:
-  1. front_tray  - holds the display with its glass flush to the front. Four M3 x 20
-                   screws go through the back into the display frame's threaded tabs.
-  2. stand       - sloped tabletop stand (18 deg tilt) with a ballast well and a vented
-                   pocket for the BME280, away from the electronics' heat.
+Two printed parts and NO fasteners of any kind:
 
-All display geometry comes from Waveshare's STEP model (hardware/dimensions in
-github.com/waveshareteam/ESP32-S3-Touch-LCD-7B) and its dimension drawing.
+  1. body      - the whole case in one piece: bezel, board cavity, sloped back, side
+                 cheeks, base, ballast well and the vented sensor pocket. Prints base
+                 down.
+  2. retainer  - drops into the open top AFTER the board and holds it. Its four ribs
+                 press the PCB back against the body's front datum ribs; its edges run
+                 in grooves in the side walls; its top flange closes the slot and
+                 becomes the top bezel strip, and also caps the board so it cannot lift
+                 out. Gravity holds the retainer itself in. Prints flat, ribs up.
 
-Coordinates (tray "local"): X to the viewer's right, Y up the screen, Z toward the
+The display is lowered in from the top, down a track: the body's front ribs bear on the
+PCB's front face, the retainer's ribs on its back. Vertical insertion is what makes a
+screwless design possible at all -- a rib that only ever slides along the board's face
+never has to be flexed, snapped or threaded past it.
+
+Every number for the display comes from Elecrow's own STEP assembly
+("3D file/3D_File_CrowPanel_7.0-ESP32_HMI-3.0.stp" in
+github.com/Elecrow-RD/CrowPanel-7.0-HMI-ESP32-Display-800x480), measured with --check.
+The rib positions in particular are measured, not chosen: see RIB_X, CORRIDORS and
+RETAINER_RIBS. --check also walks both parts down their insertion paths, because a
+design can be clear once seated and still have no way to get there.
+
+Coordinates (body "local"): X to the viewer's right, Y up the screen, Z toward the
 viewer; Z = 0 is the front face of the glass, the glass is centred on X = Y = 0.
 
 Usage:
     pip install cadquery
     python3 case.py                         # writes STL + STEP into ./out
-    python3 case.py --check board.stp       # also checks clearances against the model
-Change parameters below (tilt, wall, screw length...) and re-run.
+    python3 case.py --check board.stp       # also checks clearances and both insertions
+Change parameters below (tilt, wall...) and re-run.
 """
 import argparse
 import math
@@ -28,65 +42,66 @@ from pathlib import Path
 import cadquery as cq
 
 # ----------------------------------------------------------------------------- display
-# Elecrow CrowPanel ESP32 HMI 7.0" (DIS08070H). Every number below was measured from
-# Elecrow's own STEP assembly (3D file/3D_File_CrowPanel_7.0-ESP32_HMI-3.0.stp) with
-# --check, not read off the outline drawing, whose dimensions are ambiguous about
-# whether the mounting holes clear the glass. They do: the holes are at x = +/-87 and
-# the display module stops at +/-82.43.
-#
-# The module is a bonded glass + metal frame 6.35 mm thick, with square corners -- no
-# corner radius, unlike the Waveshare's R7.88.
+# The module is a bonded glass + metal frame with square corners -- no corner radius,
+# unlike the Waveshare's R7.88.
 GLASS_W, GLASS_H, GLASS_R, GLASS_T = 164.86, 100.55, 0.0, 6.35
 # Rear of the display module behind the glass border, local coords
 MODULE = dict(x0=-82.43, x1=82.43, y0=-50.27, y1=50.27)
-# Four plain 3.2 mm holes through the PCB on a 174 x 97 grid. Unlike the Waveshare,
-# these are NOT threaded frame tabs: nothing on this board takes a thread, so the
-# screws come in from the back, through the PCB, and self-tap into bosses in the tray.
-MOUNT_HOLES = [(-87.0, -48.21), (-87.0, 48.79), (87.0, -48.21), (87.0, 48.79)]
 PCB = dict(x0=-90.5, x1=90.5, y0=-51.71, y1=52.29)
-PCB_FRONT_Z = -3.8              # the face the board is clamped against
-PCB_BACK_Z = -7.4
-DEEPEST_PART_Z = -10.93         # tallest connectors, with Elecrow's acrylic spacers ignored
+PCB_FRONT_Z = -3.80             # the face the body's front ribs bear on
+PCB_BACK_Z = -5.40              # the face the retainer's ribs bear on (1.6 mm of FR4)
+DEEPEST_PART_Z = -10.92         # tallest connectors (the left-edge USB-C shell)
 # Connectors, by the edge they face. USB-C is on the LEFT edge here, not the right.
 USB_PORTS = [dict(edge="left", x0=-90.11, x1=-81.41, y0=-32.68, y1=-24.68),
              dict(edge="bottom", x0=41.06, x1=49.06, y0=-51.53, y1=-42.83)]
-# HY2.0 headers (I2C for the BME280, UART, GPIO) all sit along the TOP edge.
+# HY2.0 headers (I2C for the BME280, UART, GPIO) all sit along the TOP edge, which the
+# open top now leaves reachable.
 HEADERS = [(-17.86, -5.86), (14.14, 26.14), (46.14, 58.14)]
 HEADERS_Y = 51.99
 SD_SLOT = dict(x0=-63.61, x1=-52.61, y_bottom=-54.10)  # card inserts from the bottom edge
 
 # ----------------------------------------------------------------------------- case
 CLEAR = 0.35        # gap around the glass
-WALL = 4.0          # side wall
-LEDGE = 3.0         # glass rests on this ledge (inside the black border)
-# How deep the locating lip reaches behind the glass front. NOT the module thickness:
-# in Elecrow's STEP the display module and the PCB interpenetrate (their model does not
-# cut the board where the module sits), so a lip set to the module's 6.35 mm reaches
-# 2.55 mm into the PCB and collides with it. The module is only about 3 mm proud of the
-# board anyway, and it is the four screws through the PCB that actually hold it -- the
-# lip only locates it and keeps the front faces flush.
+WALL = 5.0          # side wall: 4.0 before, raised to leave 2.8 mm outside the grooves
+LEDGE = 3.0         # window lip, inside the module's black border
 LEDGE_Z = -3.0
-INNER_DEPTH = 20.0  # glass front to inside of back wall (deepest part is -10.93)
+INNER_DEPTH = 20.0  # glass front to inside of back wall (deepest part is -10.92)
 BACK_T = 3.0
 EDGE_CHAMFER = 1.0
 
-# How the board is held. The display module stops at x = +/-82.43 but the PCB runs to
-# +/-90.5, so at the mounting holes (x = +/-87) the space in FRONT of the board is
-# empty. The bosses fill exactly that space and the screws come from behind, through
-# the PCB, into them -- tightening pulls the module forward onto the locating lip.
+# --------------------------------------------------------------- screwless retention
+# The old design held the board with four M3 x 6 screws into bosses at x = +/-87. Those
+# bosses were the ONLY thing setting the display's front-to-back position, so removing
+# the screws means replacing that datum, not just deleting it.
 #
-# That space is only PCB_FRONT_Z..0 deep, so thread engagement is about 3 mm. Four M3
-# in PETG will hold a 300 g assembly, but heat-set inserts are the better answer if the
-# unit will be opened often; see FRONT_SKIN.
-FRONT_SKIN = 0.8            # material left in front of the pilot hole, never broken through
-SCREW_LEN = 6.0             # M3 x 6: 3.6 mm of PCB plus 2.4 mm into the boss
-BOARD_BOSS_D = 8.0
-BOARD_PILOT_D = 2.7         # self-tapping pilot for M3 in PLA/PETG
-SCREW_CLEAR_D = 3.4
-HEAD_D = 6.4
+# The replacement is a pair of continuous ribs in the same place, plus ribs on the
+# retainer pressing from behind. Where they can go is measured, not chosen. The board is
+# lowered in from the top, so a rib sweeps the WHOLE HEIGHT of the board's face: it is
+# only safe in a corridor that is clear for all of it. The scan behind "measured" is
+# per 1 mm column of x: the frontmost structure (bare PCB or display module) against the
+# frontmost component in the same column, over the full height of the board.
+#
+#   PCB front face: the strips outboard of the module, x +/-83.0..90.5, carry nothing in
+#   front of the FR4 anywhere up the board -- hence two full-height front ribs.
+#
+#   PCB back face: the board's rear is bare FR4 at z = -5.40, but almost all of it has
+#   something standing off it -- the USB-C shell and the four HY2.0 headers reach back to
+#   -10.92, the ESP32 shield to -8.59. The full-height clear corridors are narrow and
+#   there are only four of them; CORRIDORS records them and RETAINER_RIBS sits in them.
+RIB_X = (83.0, 90.5)               # front datum ribs, mirrored to -x
+# Every full-height clear corridor on the back of the board, by 1 mm column:
+CORRIDORS = ((-80.0, -68.0), (-33.0, -19.0), (27.0, 40.0), (59.0, 64.0))
+# A rib in each, centred, 4 mm wide where the corridor allows it.
+RETAINER_RIBS = ((-74.0, 4.0), (-26.0, 4.0), (34.0, 4.0), (61.5, 3.0))
+RIB_W = 4.0                        # the front ribs' depth is set by the strip they fill
 
-STAND_BOSSES = [(-70, -42), (-70, 42), (70, -42), (70, 42)]
-BOSS_D, BOSS_H, PILOT_D = 9.0, 8.0, 2.7   # M3 x 12 self-tapping into PLA/PETG
+RETAINER_T = 3.0                   # plate thickness
+RETAINER_Z = -12.0                 # plate front face: 1.07 mm behind the deepest part
+GROOVE_D = 2.2                     # how far the plate's edges reach into the side walls
+SLIDE_CLEAR = 0.3                  # fit of the plate in its grooves, and so the board's
+                                   # total front-to-back play once assembled
+TOP_LIP_Y = 50.5                   # the flange's lip stops just above the module's edge
+TOP_LIP_Z = -2.5                   # and well clear of the PCB front face at -3.8
 
 TILT_DEG = 18.0             # screen leans back this much from vertical
 STAND_W = 160.0
@@ -94,18 +109,29 @@ STAND_PLATE_T = 4.0
 BASE_T = 5.0
 BASE_DEPTH = 115.0
 CHEEK_T = 5.0
+# The base is as wide as the shell. It used to be STAND_W + 2 * CHEEK_T = 170, which was
+# fine when the stand printed on its own, but the one-piece body prints base down and
+# the shell's full 191.7 mm would start in mid-air 10.9 mm either side of a 170 mm base.
 
 OUT = Path(__file__).resolve().parent / "out"
 
 # The PCB is wider than the display module here (181 vs 164.86), so the shell is sized
-# by the board, not the glass. Sizing it by the glass put the mounting bosses outside
-# the side walls and made the cavity narrower than the board.
+# by the board, not the glass.
 PCB_W = PCB["x1"] - PCB["x0"]
 PCB_H = PCB["y1"] - PCB["y0"]
 OUTER_W = max(GLASS_W, PCB_W) + 2 * (CLEAR + WALL)
 OUTER_H = max(GLASS_H, PCB_H) + 2 * (CLEAR + WALL)
 OUTER_R = 6.0                       # the shell's own corner radius; the module is square
 BACK_Z = -(INNER_DEPTH + BACK_T)
+
+CAV_X = PCB_W / 2 + CLEAR           # board cavity half-width
+# The board is NOT centred on the glass -- its centre sits 0.29 mm above it -- and it is
+# lowered in and left to rest on the cavity floor. So the floor is the y datum and gets
+# no clearance under it; all of the slack is above, where the retainer's flange covers.
+FLOOR_Y = PCB["y0"]
+CAV_Y1 = PCB["y1"] + CLEAR
+GROOVE_X = CAV_X + GROOVE_D         # how far the retainer's edges reach out
+TOP_OPEN = OUTER_H                  # cuts run this far up: well past the top face
 
 
 def rrect(w, h, r, z0, z1, x=0.0, y=0.0):
@@ -119,30 +145,50 @@ def rrect(w, h, r, z0, z1, x=0.0, y=0.0):
     return s.edges("|Z").fillet(r) if r > 0.01 else s
 
 
+def slab(w, y0, y1, z0, z1, x=0.0, r=0.0):
+    """Prism with an explicit y range, for everything referenced to the cavity floor."""
+    return rrect(w, y1 - y0, r, z0, z1, x=x, y=(y0 + y1) / 2)
+
+
 def cyl(d, z0, z1, x, y):
     return cq.Workplane("XY").workplane(offset=z0).center(x, y).circle(d / 2).extrude(z1 - z0)
 
 
-def front_tray():
+# ----------------------------------------------------------------------------- the shell
+def shell():
+    """The bezel and board cavity, open at the top so the display can be lowered in."""
     body = rrect(OUTER_W, OUTER_H, OUTER_R, BACK_Z, 0)
     body = body.faces(">Z").edges().chamfer(EDGE_CHAMFER)
-    # Three stacked pockets, front to back:
-    #   1. the window the user sees through, which leaves a LEDGE-wide lip the module's
-    #      border rests against -- the front faces end up flush, with nothing proud of
-    #      the glass for a finger to catch on;
-    #   2. the module pocket, which the display drops into from behind;
-    #   3. the board cavity, wider than both, because the PCB overhangs the module by
-    #      8 mm on each side and that is where the mounting holes live.
-    body = body.cut(rrect(GLASS_W - 2 * LEDGE, GLASS_H - 2 * LEDGE, max(GLASS_R - LEDGE + 1.5, 0),
-                          -INNER_DEPTH, 1))
-    body = body.cut(rrect(GLASS_W + 2 * CLEAR, GLASS_H + 2 * CLEAR, GLASS_R + CLEAR, LEDGE_Z, 1))
-    body = body.cut(rrect(PCB_W + 2 * CLEAR, PCB_H + 2 * CLEAR, 2.0,
-                          -INNER_DEPTH, LEDGE_Z))
 
-    # Service opening over the board (cables, card, headers). It stops short of the
-    # mounting bosses at x = +/-87 so they still have material to stand on.
-    opening = rrect(150, 78, 6, BACK_Z - 1, -INNER_DEPTH + 0.01, x=0, y=-2)
-    body = body.cut(opening)
+    # Three stacked pockets, front to back. All three now run out through the TOP face:
+    # the module, the LCD stack behind it and the PCB each have to travel down past the
+    # top wall, so the top wall over the cavity is gone and the retainer replaces it.
+    #   1. the window the user sees through,
+    #   2. the module pocket, 3 mm deep, which the module's border sits in,
+    #   3. the board cavity, wider than both, because the PCB overhangs the module by
+    #      8 mm on each side.
+    body = body.cut(rrect(GLASS_W - 2 * LEDGE, 2 * TOP_OPEN, max(GLASS_R - LEDGE + 1.5, 0),
+                          -INNER_DEPTH, 1, y=TOP_OPEN - (GLASS_H / 2 - LEDGE)))
+    body = body.cut(rrect(GLASS_W + 2 * CLEAR, 2 * TOP_OPEN, GLASS_R + CLEAR,
+                          LEDGE_Z, 1, y=TOP_OPEN - (GLASS_H / 2 + CLEAR)))
+    body = body.cut(slab(2 * CAV_X, FLOOR_Y, TOP_OPEN, -INNER_DEPTH, LEDGE_Z, r=2.0))
+
+    # Grooves for the retainer's edges, in the side walls, also open at the top.
+    for sx in (-1, 1):
+        body = body.cut(slab(GROOVE_D + 1, FLOOR_Y, TOP_OPEN,
+                             RETAINER_Z - RETAINER_T - SLIDE_CLEAR, RETAINER_Z + SLIDE_CLEAR,
+                             x=sx * (CAV_X + (GROOVE_D + 1) / 2 - 0.01)))
+
+    # Service openings in the back wall (cables, headers). The board no longer has to
+    # pass through here -- it comes in from the top -- so these are sized for fingers
+    # and a cable, not for the board.
+    #
+    # Three of them, not one 150 mm window: the body prints base down, which stands the
+    # back wall up at 18 degrees off vertical, and the material above an opening has to
+    # bridge its full width. 46 mm bridges; 150 mm sags. The two pillars between them
+    # also stiffen the wall the retainer's grooves are cut into.
+    for cx in (-50.0, 0.0, 50.0):
+        body = body.cut(rrect(46, 78, 6, BACK_Z - 1, -INNER_DEPTH + 0.01, x=cx, y=-2))
 
     # USB-C is on the LEFT edge of this board and the second port on the BOTTOM edge,
     # so both get a slot through the side wall rather than the back.
@@ -155,80 +201,126 @@ def front_tray():
         else:
             body = body.cut(rrect(w, 40, 3, DEEPEST_PART_Z - 3, PCB_FRONT_Z, x=cx, y=-OUTER_H / 2 + 10))
 
-    # The card inserts from the bottom edge, so it needs its own slot to clear.
+    # The card inserts from the bottom edge of the board, so its housing -- which hangs
+    # 2.4 mm below the PCB -- needs somewhere to go.
     body = body.cut(rrect(SD_SLOT["x1"] - SD_SLOT["x0"] + 6, 30, 2, -8.2, -4.6,
                           x=(SD_SLOT["x0"] + SD_SLOT["x1"]) / 2, y=-OUTER_H / 2 + 8))
 
-    # Bosses, in the empty space in front of the board at x = +/-87. They bridge from
-    # the PCB's front face up to the tray's own front wall, which the board cavity cut
-    # left standing from LEDGE_Z forward.
-    for x, y in MOUNT_HOLES:
-        body = body.union(cyl(BOARD_BOSS_D, PCB_FRONT_Z, LEDGE_Z + 0.01, x, y))
-        body = body.cut(cyl(BOARD_PILOT_D, PCB_FRONT_Z - 0.01, -FRONT_SKIN, x, y))
+    # Close the top of the slot behind where the retainer's plate will sit. The board
+    # only needs z 0..-10.92 to come down, and the retainer's plate and grooves only
+    # -11.7..-15.3, so the 4.7 mm behind that is dead space -- and leaving it open would
+    # put a 5 mm slot across the top face. Filling it from this side instead of with a
+    # deeper flange is what lets the retainer print lying flat.
+    body = body.union(slab(2 * CAV_X, CAV_Y1, OUTER_H / 2, -INNER_DEPTH,
+                           RETAINER_Z - RETAINER_T - SLIDE_CLEAR))
 
-    # Bosses the stand screws into.
-    for x, y in STAND_BOSSES:
-        body = body.union(cyl(BOSS_D, -INNER_DEPTH - 0.01, -INNER_DEPTH + BOSS_H, x, y))
-        body = body.cut(cyl(PILOT_D, BACK_Z - 1, -INNER_DEPTH + BOSS_H - 1.5, x, y))
+    # The front datum: two full-height ribs bearing on the PCB's front face, in the
+    # strips outboard of the module. These are what the four screw bosses used to do.
+    for sx in (-1, 1):
+        x0, x1 = sx * RIB_X[0], sx * CAV_X
+        body = body.union(slab(abs(x1 - x0), FLOOR_Y, CAV_Y1, PCB_FRONT_Z, LEDGE_Z + 0.01,
+                               x=(x0 + x1) / 2))
     return body
 
 
-# ----------------------------------------------------------------------------- placement
-def tray_to_world():
-    """Location that tilts the tray back by TILT_DEG and sets it on the stand base.
+# --------------------------------------------------------------------------- the retainer
+def retainer():
+    """Drops into the open top after the board and holds it against the front ribs.
 
-    World frame: x right, y toward the back, z up.  Local +Z (toward viewer) maps to
-    (0, -cos t, sin t); local +Y (screen up) maps to (0, sin t, cos t).
+    It carries 31 % of the display's weight: the case leans back 18 degrees, so gravity
+    presses the board against these ribs and shears the other 95 % down into the cavity
+    floor. That is why four narrow ribs are enough and why nothing has to grip.
     """
+    # The plate, sized to run in the side grooves.
+    r = slab(2 * GROOVE_X, FLOOR_Y, CAV_Y1, RETAINER_Z - RETAINER_T, RETAINER_Z)
+
+    # Ribs forward onto the PCB's back face, one in each measured clear corridor.
+    for x, w in RETAINER_RIBS:
+        r = r.union(slab(w, FLOOR_Y, CAV_Y1, RETAINER_Z, PCB_BACK_Z, x=x))
+
+    # Lighten the plate: it only has to stop the board moving back, so the material
+    # between the ribs costs filament and print time and does nothing. The windows also
+    # give cables a way through. Each is inset 8 mm from its neighbouring ribs and
+    # 10 mm from the floor and the flange, which leaves a frame around the whole plate.
+    edges = [-GROOVE_X] + [x for x, _ in RETAINER_RIBS] + [GROOVE_X]
+    for a, b in zip(edges, edges[1:]):
+        x0, x1 = a + 8.0, b - 8.0
+        if x1 - x0 < 10.0:
+            continue
+        r = r.cut(slab(x1 - x0, FLOOR_Y + 10, CAV_Y1 - 10,
+                       RETAINER_Z - RETAINER_T - 1, RETAINER_Z + 1, x=(x0 + x1) / 2, r=4.0))
+
+    # Top flange: fills the slot the board came in through, stepped to match it, so the
+    # retainer is captured front-to-back at the top as well as by its grooves.
+    fy0, fy1 = CAV_Y1, OUTER_H / 2
+    r = r.union(slab(2 * GROOVE_X, fy0, fy1, RETAINER_Z - RETAINER_T, RETAINER_Z))
+    r = r.union(slab(2 * CAV_X, fy0, fy1, RETAINER_Z - RETAINER_T, LEDGE_Z))
+    r = r.union(slab(GLASS_W + 2 * CLEAR, fy0, fy1, LEDGE_Z, 0))
+
+    # And the lip that closes the gap above the glass. It starts 0.23 mm above the
+    # module's top edge and stops 1.3 mm in front of the PCB, so it hides the gap
+    # without touching the display at all.
+    r = r.union(slab(GLASS_W + 2 * CLEAR, TOP_LIP_Y, CAV_Y1, TOP_LIP_Z, 0))
+
+    # Match the shell's chamfer where the two meet along the top front edge.
+    return r.faces(">Z").edges(">Y").chamfer(EDGE_CHAMFER)
+
+
+# ----------------------------------------------------------------------------- placement
+def body_to_world():
+    """Location that tilts the shell back by TILT_DEG and sets it on the stand base."""
     t = math.radians(TILT_DEG)
-    # Lowest point of the tilted tray is its bottom-back edge.
     y_loc, z_loc = -OUTER_H / 2, BACK_Z
     lowest_z = y_loc * math.cos(t) + z_loc * math.sin(t)
-    front_bottom_y = -(0 * math.cos(t)) + y_loc * math.sin(t)
+    front_bottom_y = y_loc * math.sin(t)
     dz = BASE_T - lowest_z
-    dy = 12.0 - front_bottom_y          # front-bottom edge 12 mm behind the base's front edge
+    dy = 12.0 - front_bottom_y          # front-bottom edge 12 mm behind the base's front
     return t, dy, dz
 
 
 def place(wp):
-    """Rotate/translate a tray-local Workplane into the world frame."""
-    t, dy, dz = tray_to_world()
-    # Local->world: (X, Y, Z) -> (X, Y sin t - Z cos t, Y cos t + Z sin t).
-    # As a rotation: first map local (X,Y,Z) -> (X, -Z, Y) [rotate -90 about X... done below],
-    # then tilt back by t about X.
-    s = wp.rotate((0, 0, 0), (1, 0, 0), 90)       # (X, Y, Z) -> (X, -Z, Y)
+    """Rotate/translate a body-local Workplane into the world frame."""
+    t, dy, dz = body_to_world()
+    s = wp.rotate((0, 0, 0), (1, 0, 0), 90)        # (X, Y, Z) -> (X, -Z, Y)
     s = s.rotate((0, 0, 0), (1, 0, 0), -TILT_DEG)  # lean the top back (toward +y)
     return s.translate((0, dy, dz))
 
 
 def local_to_world(X, Y, Z):
-    t, dy, dz = tray_to_world()
-    y = -Z
-    z = Y
-    # rotate by -t about x: y' = y cos(-t) - z sin(-t), z' = y sin(-t) + z cos(-t)
+    t, dy, dz = body_to_world()
+    y, z = -Z, Y
     return (X, y * math.cos(t) + z * math.sin(t) + dy, -y * math.sin(t) + z * math.cos(t) + dz)
 
 
-def stand(tray_world):
-    # Sloped plate directly behind the tray back (built in tray-local coordinates).
+# --------------------------------------------------------------------------- the stand
+def stand(shell_world):
+    """Sloped plate, cheeks, base, ballast well and sensor pocket.
+
+    Unions into the shell: one piece, nothing to fasten. No bosses any more -- the four
+    M3 x 12 that used to hold the two parts together have nothing left to do.
+    """
     plate_y0, plate_y1 = -OUTER_H / 2 + 2, 50.0
     plate = (cq.Workplane("XY").workplane(offset=BACK_Z - STAND_PLATE_T)
-             .center(0, (plate_y0 + plate_y1) / 2).rect(STAND_W, plate_y1 - plate_y0).extrude(STAND_PLATE_T))
-    # Openings matching the tray's service opening and USB slot (cables + SD access).
-    # The service opening runs out through the top edge so the plate prints without a
-    # long bridge.
-    plate = plate.cut(rrect(PCB["x1"] - PCB["x0"] + 4, 200, 6, BACK_Z - 10, BACK_Z + 1,
-                            x=(PCB["x0"] + PCB["x1"]) / 2, y=-50 + 100))
+             .center(0, (plate_y0 + plate_y1) / 2).rect(STAND_W, plate_y1 - plate_y0)
+             .extrude(STAND_PLATE_T))
+    # Openings for cables and a hand. The plate runs out through its own top edge so it
+    # prints without a long bridge.
+    plate = plate.cut(rrect(PCB_W - 10, 200, 6, BACK_Z - 10, BACK_Z + 1,
+                            x=0, y=-50 + 100))
     plate = plate.cut(rrect(20, 26, 4, BACK_Z - 10, BACK_Z + 1, x=64, y=-4))
-    for x, y in STAND_BOSSES:
-        plate = plate.cut(cyl(3.4, BACK_Z - 10, BACK_Z + 1, x, y))
-        plate = plate.cut(cyl(6.4, BACK_Z - 10, BACK_Z - 2.0, x, y))   # screw head recess
     plate_w = place(plate)
 
-    # Base plate.
-    base = cq.Workplane("XY").box(STAND_W + 2 * CHEEK_T, BASE_DEPTH, BASE_T, centered=(True, False, False))
+    base = cq.Workplane("XY").box(OUTER_W, BASE_DEPTH, BASE_T, centered=(True, False, False))
 
-    # Side cheeks: triangles joining the back of the sloped plate to the base.
+    # The shell's underside lies only 18 degrees off horizontal, so printed base down it
+    # is a 72 degree overhang leaning out over a wedge of empty air 22 mm deep and 7 mm
+    # tall. Fill that wedge instead of supporting it: cut a block to the shell's outer
+    # envelope (not to the shell itself, which is hollow and open at the top -- cutting
+    # to that would leave the block standing in the board cavity).
+    envelope = place(rrect(OUTER_W, OUTER_H, OUTER_R, BACK_Z, 0))
+    ramp = (cq.Workplane("XY").box(OUTER_W, 24, 8.0, centered=(True, False, False))
+            .translate((0, 11.0, BASE_T - 0.01)).cut(envelope))
+
     top_back = local_to_world(0, plate_y1, BACK_Z - STAND_PLATE_T)
     bot_back = local_to_world(0, plate_y0, BACK_Z - STAND_PLATE_T)
     cheeks = None
@@ -236,21 +328,24 @@ def stand(tray_world):
         x0 = sx * (STAND_W / 2 + CHEEK_T / 2)
         pts = [(bot_back[1] - 8, BASE_T - 0.01), (top_back[1], top_back[2]),
                (top_back[1] + 6, top_back[2] - 4), (BASE_DEPTH - 2, BASE_T - 0.01)]
-        prof = (cq.Workplane("YZ").workplane(offset=x0 - CHEEK_T / 2).polyline(pts).close().extrude(CHEEK_T))
+        prof = (cq.Workplane("YZ").workplane(offset=x0 - CHEEK_T / 2).polyline(pts).close()
+                .extrude(CHEEK_T))
         cheeks = prof if cheeks is None else cheeks.union(prof)
-    # Short wall joining the cheeks under the sloped plate (stiffness).
-    brace = cq.Workplane("XY").box(STAND_W, 4, 22, centered=(True, False, False)).translate((0, BASE_DEPTH - 4, BASE_T - 0.01))
+    brace = (cq.Workplane("XY").box(STAND_W, 4, 22, centered=(True, False, False))
+             .translate((0, BASE_DEPTH - 4, BASE_T - 0.01)))
 
     # Ballast well in the rear of the base: fill with steel washers, coins or fishing
     # weights and seal with tape or a little glue.
-    well_outer = cq.Workplane("XY").box(110, 44, 14, centered=(True, False, False)).translate((10, BASE_DEPTH - 52, BASE_T - 0.01))
-    well_inner = cq.Workplane("XY").box(106, 40, 14, centered=(True, False, False)).translate((10, BASE_DEPTH - 50, BASE_T + 0.5))
+    well_outer = (cq.Workplane("XY").box(110, 44, 14, centered=(True, False, False))
+                  .translate((10, BASE_DEPTH - 52, BASE_T - 0.01)))
+    well_inner = (cq.Workplane("XY").box(106, 40, 14, centered=(True, False, False))
+                  .translate((10, BASE_DEPTH - 50, BASE_T + 0.5)))
 
-    # Vented BME280 pocket at the rear-left corner, open to room air through slots and
-    # closed to the case interior except for a cable hole.
-    px0, py0 = -STAND_W / 2 - CHEEK_T, BASE_DEPTH - 32
+    # Vented BME280 pocket at the rear-left corner, open to room air and closed to the
+    # case interior except for a cable hole.
+    px0, py0 = -OUTER_W / 2, BASE_DEPTH - 32
     pocket_outer = cq.Workplane("XY").box(34, 32, 20, centered=False).translate((px0, py0, BASE_T - 0.01))
-    pocket_inner = cq.Workplane("XY").box(26, 26, 30, centered=False).translate((px0 + 3, py0 + 3, BASE_T))  # open top
+    pocket_inner = cq.Workplane("XY").box(26, 26, 30, centered=False).translate((px0 + 3, py0 + 3, BASE_T))
     vents = None
     for i in range(5):
         v = cq.Workplane("XY").box(10, 2.2, 11, centered=False).translate((px0 - 1, py0 + 5 + i * 4.6, BASE_T + 4))
@@ -259,33 +354,29 @@ def stand(tray_world):
         v = cq.Workplane("XY").box(2.2, 10, 11, centered=False).translate((px0 + 5 + i * 5, py0 + 26, BASE_T + 4))
         vents = vents.union(v)
 
-    # Rear notch in the brace for the USB cable.
-    notch = cq.Workplane("XY").box(16, 10, 12, centered=(True, False, False)).translate((60, BASE_DEPTH - 6, BASE_T - 0.02))
+    notch = (cq.Workplane("XY").box(16, 10, 12, centered=(True, False, False))
+             .translate((60, BASE_DEPTH - 6, BASE_T - 0.02)))
 
-    s = (base.union(plate_w).union(cheeks).union(brace).union(well_outer).union(pocket_outer)
+    s = (base.union(ramp).union(plate_w).union(cheeks).union(brace).union(well_outer).union(pocket_outer)
          .cut(well_inner).cut(pocket_inner).cut(vents).cut(notch))
     s = s.cut(cq.Workplane("XY").box(8, 7, 7).translate((px0 + 34, py0 + 13, BASE_T + 9)))  # cable hole
-    # Never intrude on the tray itself.
-    s = s.cut(tray_world)
-    # Felt/rubber feet recesses (10 mm bumpers) under the four corners.
-    for fx in (-STAND_W / 2 + 6, STAND_W / 2 - 6):
+    s = s.cut(shell_world)          # never intrude on the shell or its cavity
+    for fx in (-OUTER_W / 2 + 10, OUTER_W / 2 - 10):
         for fy in (10, BASE_DEPTH - 10):
             s = s.cut(cyl(10.6, -0.01, 0.8, fx, fy))
     return s
 
 
+def whole_body():
+    """The single printed part: shell and stand, merged."""
+    sh = shell()
+    sh_w = place(sh)
+    return sh_w.union(stand(sh_w)), sh
+
+
 # ----------------------------------------------------------------------------- checks
-def check_against_model(step_path, tray):
-    """Collision/clearance report against Elecrow's STEP assembly.
-
-    Elecrow's model is already oriented the way the tray is (X right, Y up the screen,
-    Z toward the viewer), so this only has to shift the origin: the glass front face
-    becomes Z = 0 and the module is centred on X = Y = 0.
-
-    Their acrylic case plates and its four corner spacers are dropped first. They are
-    exactly what this case replaces, and leaving them in would report a collision with
-    every wall.
-    """
+def load_board(step_path):
+    """Elecrow's assembly, with their acrylic case dropped, in body-local coords."""
     model = cq.importers.importStep(str(step_path))
     keep = []
     for s in model.solids().vals():
@@ -300,60 +391,125 @@ def check_against_model(step_path, tray):
         board = board.union(cq.Workplane(obj=s))
     # Measured origin of the untransformed assembly: module centre (-0.14, -2.635),
     # glass front at Z = +0.32.
-    m = board.translate((0.14, 2.635, -0.32))
-    bb = m.val().BoundingBox()
-    print(f"board in tray coords: X {bb.xmin:.2f}..{bb.xmax:.2f}  "
+    return board.translate((0.14, 2.635, -0.32)).val()
+
+
+def overlap(solid_a, solid_b):
+    """Interference between two solids as (mean penetration in mm, volume, bbox).
+
+    Coincident faces are the point of this design -- a rib bearing on the PCB shares a
+    face with it -- and OCC hands a shared face back as a sliver with a small non-zero
+    volume. Judging that by volume alone is useless: 5 mm^3 spread over a 180 x 8 mm
+    face is 3 microns of nothing, while 0.4 mm^3 over 4 x 2 mm is real. So divide by
+    the sliver's own largest face to get a depth, and compare that.
+    """
+    inter = solid_a.intersect(solid_b)
+    try:
+        bb = inter.BoundingBox()
+    except Exception:
+        return 0.0, 0.0, None            # empty: OCC raises rather than returning null
+    vol = inter.Volume()
+    dims = sorted((bb.xlen, bb.ylen, bb.zlen))
+    face = dims[1] * dims[2]
+    return (vol / face if face > 1e-9 else vol), vol, bb
+
+
+CONTACT = 0.02          # mm: below this an "overlap" is two surfaces touching
+
+
+def report(label, solid_a, solid_b):
+    depth, vol, bb = overlap(solid_a, solid_b)
+    if bb is None:
+        print(f"  {label}: clear")
+        return 0.0
+    if depth < CONTACT:
+        print(f"  {label}: contact only ({vol:.2f} mm^3 over {bb.xlen:.1f} x "
+              f"{bb.ylen:.1f} x {bb.zlen:.1f} mm, {depth * 1000:.1f} um deep)")
+        return 0.0
+    print(f"  {label}: OVERLAP {depth:.3f} mm deep, {vol:.1f} mm^3  "
+          f"X {bb.xmin:.2f}..{bb.xmax:.2f}  Y {bb.ymin:.2f}..{bb.ymax:.2f}  "
+          f"Z {bb.zmin:.2f}..{bb.zmax:.2f}")
+    return depth
+
+
+def check_against_model(step_path, sh, ret, body):
+    board = load_board(step_path)
+    bb = board.BoundingBox()
+    print(f"\nboard in body coords: X {bb.xmin:.2f}..{bb.xmax:.2f}  "
           f"Y {bb.ymin:.2f}..{bb.ymax:.2f}  Z {bb.zmin:.2f}..{bb.zmax:.2f}")
-    inter = tray.val().intersect(m.val())
-    vol = inter.Volume() if inter.isValid() else float("nan")
-    ib = inter.BoundingBox() if inter.isValid() else None
-    # The bosses are meant to touch the PCB's front face. OCC gives a coincident-face
-    # intersection a small non-zero volume, so judge it by thickness, not by volume:
-    # anything flatter than 10 microns is contact, not interference.
-    if ib is not None and ib.zlen < 0.01:
-        print(f"tray/board: contact only, at Z = {ib.zmin:.2f} "
-              f"(sliver volume {vol:.3f} mm^3, thickness {ib.zlen:.4f} mm). No interference.")
-    else:
-        print(f"tray/board overlap volume: {vol:.3f} mm^3 (0 = no collision)")
-        if ib is not None:
-            print(f"  overlap spans X {ib.xmin:.2f}..{ib.xmax:.2f}  "
-                  f"Y {ib.ymin:.2f}..{ib.ymax:.2f}  Z {ib.zmin:.2f}..{ib.zmax:.2f}")
-    return vol
+
+    bad = 0.0
+    print("assembled:")
+    bad += report("shell vs board", sh.val(), board)
+    # The stand is unioned into the shell and only cut back to the shell's outer
+    # envelope, so check the finished part, not just the shell it was built from.
+    bad += report("whole body vs board", body.val(), place(cq.Workplane(obj=board)).val())
+    bad += report("retainer vs board", ret.val(), board)
+    bad += report("shell vs retainer", sh.val(), ret.val())
+
+    # Lowering the board in: it travels straight down the track, so sample the path.
+    print("lowering the board in (straight down, from clear of the top face):")
+    worst = 0.0
+    for dy in (120, 100, 80, 60, 40, 20, 10, 5, 2, 0):
+        moved = board.moved(cq.Location(cq.Vector(0, dy, 0)))
+        depth, vol, _ = overlap(sh.val(), moved)
+        v = 0.0 if depth < CONTACT else depth
+        worst = max(worst, v)
+        print(f"   {dy:4.0f} mm above seated: "
+              f"{'clear' if v == 0 else f'OVERLAP {depth:.2f} mm deep, {vol:.0f} mm^3'}")
+    bad += worst
+
+    # Then the retainer, with the board already in place.
+    print("dropping the retainer in afterwards:")
+    worst = 0.0
+    for dy in (120, 100, 80, 60, 40, 20, 10, 5, 2, 0):
+        moved = ret.val().moved(cq.Location(cq.Vector(0, dy, 0)))
+        v, worst_vol = 0.0, 0.0
+        for other in (board, sh.val()):
+            depth, vol, _ = overlap(other, moved)
+            if depth >= CONTACT and depth > v:
+                v, worst_vol = depth, vol
+        worst = max(worst, v)
+        print(f"   {dy:4.0f} mm above seated: "
+              f"{'clear' if v == 0 else f'OVERLAP {v:.2f} mm deep, {worst_vol:.0f} mm^3'}")
+    bad += worst
+    return bad
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", help="path to ESP32-S3-Touch-LCD-7B.stp for a clearance check")
+    ap.add_argument("--check", help="path to Elecrow's CrowPanel 7.0 .stp for a clearance check")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
 
-    tray = front_tray()
-    tray_w = place(tray)
-    st = stand(tray_w)
-
-    for name, part, orient in (("front_tray", tray, None), ("stand", st, None)):
+    body, sh = whole_body()
+    ret = retainer()
+    # Exported as modelled, which is also how it prints: the plate's back face is the
+    # lowest thing on it, so it lies flat with the ribs and the flange growing upward.
+    # The only overhang is the 2.1 mm the bezel lip cantilevers off the flange.
+    for name, part in (("body", body), ("retainer", ret)):
         cq.exporters.export(part, str(OUT / f"{name}.stl"), tolerance=0.05, angularTolerance=0.1)
         cq.exporters.export(part, str(OUT / f"{name}.step"))
         bb = part.val().BoundingBox()
-        print(f"{name}: {bb.xlen:.1f} x {bb.ylen:.1f} x {bb.zlen:.1f} mm, volume {part.val().Volume() / 1000:.0f} cm^3")
-    asm = tray_w.union(st)
-    cq.exporters.export(asm, str(OUT / "assembly_preview.step"))
-    cq.exporters.export(tray_w, str(OUT / "tray_placed.stl"), tolerance=0.1)
-    cq.exporters.export(st, str(OUT / "stand_placed.stl"), tolerance=0.1)
+        print(f"{name}: {bb.xlen:.1f} x {bb.ylen:.1f} x {bb.zlen:.1f} mm, "
+              f"volume {part.val().Volume() / 1000:.0f} cm^3")
 
-    thread = abs(PCB_FRONT_Z) - FRONT_SKIN
-    pcb_t = PCB_FRONT_Z - PCB_BACK_Z
-    reach = SCREW_LEN - pcb_t
-    print(f"board boss: {thread:.1f} mm of thread available in front of the PCB; "
-          f"an M3 x {SCREW_LEN:.0f} through a {pcb_t:.1f} mm board reaches {reach:.1f} mm in")
-    if reach > thread:
-        print(f"  WARNING: that screw is {reach - thread:.1f} mm too long and would break "
-              f"through the front face. Use a shorter one or raise FRONT_SKIN.")
-    elif reach < 2.0:
-        print(f"  WARNING: only {reach:.1f} mm of engagement; use heat-set inserts.")
-    print(f"clearance behind tallest parts: {DEEPEST_PART_Z - (-INNER_DEPTH):.1f} mm")
+    asm = body.union(place(ret))
+    cq.exporters.export(asm, str(OUT / "assembly_preview.step"))
+    cq.exporters.export(body, str(OUT / "body_placed.stl"), tolerance=0.1)
+    cq.exporters.export(place(ret), str(OUT / "retainer_placed.stl"), tolerance=0.1)
+
+    print("fasteners required: none")
+    print(f"front ribs bear on the PCB at x +/-{RIB_X[0]:.1f}..{CAV_X:.2f}, z {PCB_FRONT_Z}")
+    print("retainer ribs bear on the PCB back at z " + str(PCB_BACK_Z) + ", x " +
+          ", ".join(f"{x:+.1f} ({w:.0f} mm wide, corridor {c0:+.0f}..{c1:+.0f})"
+                    for (x, w), (c0, c1) in zip(RETAINER_RIBS, CORRIDORS)))
+    print(f"board front-to-back play once assembled: {SLIDE_CLEAR:.2f} mm")
+    print(f"clearance behind tallest parts: {DEEPEST_PART_Z - RETAINER_Z:.2f} mm "
+          f"(deepest part {DEEPEST_PART_Z}, retainer plate front face {RETAINER_Z})")
     if args.check:
-        check_against_model(args.check, tray)
+        bad = check_against_model(args.check, sh, ret, body)
+        print(f"\n{'ALL CLEAR' if bad == 0 else 'PROBLEMS ABOVE'}")
 
 
 if __name__ == "__main__":

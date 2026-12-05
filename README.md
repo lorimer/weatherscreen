@@ -25,7 +25,8 @@ gesture: tap a number.
 - **Hands-off maintenance.** A password-protected web page, over-the-air updates with
   automatic rollback, a fallback hotspot if Wi-Fi is lost, and dimming at sunset.
 - **Printable case.** A tabletop stand at an 18° tilt holds the glass flush with the front,
-  with a ballast well and a vented sensor pocket.
+  with a ballast well and a vented sensor pocket. Two printed parts and **no screws**:
+  the display is lowered in from the top and a retainer drops in behind it.
 
 | Tap feedback | First-time setup | Maintenance (hold the date 10 s) |
 |---|---|---|
@@ -34,6 +35,10 @@ gesture: tap a number.
 | Case, front | Case, side | Case, back |
 |---|---|---|
 | ![Case front](docs/preview_front.png) | ![Case side](docs/preview_side.png) | ![Case back](docs/preview_back.png) |
+
+| Open at the top: the board drops in here | The retainer that holds it, as printed |
+|---|---|
+| ![Case, retainer out](docs/preview_open.png) | ![Retainer](docs/preview_retainer.png) |
 
 | Web page: a year of trends | Zoomed in, with hover readout |
 |---|---|
@@ -50,7 +55,7 @@ fonts and artwork live on it, not in the firmware. See `docs/SDCARD.md`.
 
 ```
 firmware/   PlatformIO project (Arduino-ESP32 3.3 + LVGL 8.3)
-case/       Parametric CadQuery case: front tray + stand (STL/STEP in case/out)
+case/       Parametric CadQuery case: one-piece body + retainer (STL/STEP in case/out)
 tools/      analyze.py (re-run the analysis on a PC), font/icon/logo generators,
             gen_assets.sh and sdcard.sh (write the SD card)
 docs/       Screenshots rendered from the real UI code, case previews, the bring-up
@@ -77,9 +82,9 @@ do work. `docs/SDCARD.md` and `docs/FLASH_BUDGET.md` cover both halves of that.
 
 ## 1. Parts
 
-Sizes are imperial, with the metric original in parentheses. Two things stay metric
-on purpose: screw names like `M3 x 20` are how the part is sold, not a measurement,
-and layer heights are typed straight into the slicer.
+Sizes are imperial, with the metric original in parentheses. Layer heights stay metric,
+because they are typed straight into the slicer. **The case needs no fasteners** -- no
+screws, nuts or inserts of any kind.
 
 | Part | Notes |
 |---|---|
@@ -87,11 +92,8 @@ and layer heights are typed straight into the slicer.
 | BME280 breakout, 3.3 V, I2C | A BMP280 also works (pressure only). |
 | microSD card, 8-32 GB, FAT32 | **Required.** It holds the fonts and artwork as well as the logs -- without it the station boots and answers on the network, but the screen only shows a diagnostic. Not exFAT. See `docs/SDCARD.md`. |
 | **90-degree (right-angle) USB-C cable**, 6 ft (2 m), plus a 5 V 2 A USB adapter | The USB-C port faces sideways out of the **left** edge inside the case, so a straight plug won't fit. |
-| 4 x M3 x 6 screws (pan or socket head), about 1/4 in long | Board to front tray, from behind. **Not longer**: there is only 3 mm of material in front of the board, and a longer screw pushes through the bezel. |
-| 4 x M3 x 12 screws, about 1/2 in long | Stand to tray (they self-tap into PLA/PETG). |
-| Optional: 4 x M3 heat-set inserts, 4 mm | Better than self-tapping if the unit will be opened often. See `case/case.py`. |
 | 4 x 3/8 in (10 mm) self-adhesive rubber feet | Stop it sliding when tapped. |
-| Ballast: about 5-9 oz (150-250 g) of steel washers, coins or fishing weights | Goes in the stand's rear well. |
+| Ballast: about 5-9 oz (150-250 g) of steel washers, coins or fishing weights | Goes in the well in the rear of the base. |
 | Female-female jumper wires, about 6 in (15 cm) | To extend Waveshare's HY2.0-to-DuPont cable to the sensor pocket. |
 
 ## 2. Wiring
@@ -143,37 +145,60 @@ the unit has to be reachable in person to do it. An ordinary code change does no
 
 ## 4. Print the case
 
-`case/out/front_tray.stl` and `case/out/stand.stl` (STEP files are there too).
-Edit the parameters at the top of `case/case.py` (tilt, wall, screw length...) and
-re-run `python3 case.py` to regenerate them.
+`case/out/body.stl` and `case/out/retainer.stl` (STEP files are there too). Two parts
+and nothing to fasten them with. Edit the parameters at the top of `case/case.py`
+(tilt, wall, clearance) and re-run `python3 case.py` to regenerate them.
 
-| Part | Orientation | Notes |
-|---|---|---|
-| front_tray | Back face down | No supports needed. 0.2 mm layers, 4 walls, 20 % infill. |
-| stand | Base down | No supports needed. 4 walls, 25 % infill. |
+| Part | Size | Orientation | Notes |
+|---|---|---|---|
+| body | 7.5 x 4.5 x 4.8 in (191.7 x 115 x 120.9 mm) | Base down, as exported | No supports. 0.2 mm layers, 4 walls, 20 % infill. |
+| retainer | 7.3 x 4.3 x 0.6 in (186.1 x 109.1 x 15 mm) | Flat, as exported (ribs up) | No supports. 4 walls, 20 % infill. |
 
-PETG or PLA both work. The tray holds the glass flush on a 1/8 in (3 mm) ledge, with
-0.014 in (0.35 mm) clearance. If your printer runs tight, increase `CLEAR` in `case.py`.
+The body is the whole case in one piece -- bezel, board cavity, back, base, ballast well
+and sensor pocket -- so it is a long print, but it needs no supports and nothing is
+glued or screwed to it. It fits a 10 in (256 mm) bed with room to spare.
+
+PETG or PLA both work. The glass sits flush on a 1/8 in (3 mm) ledge with 0.014 in
+(0.35 mm) clearance. If your printer runs tight, increase `CLEAR` in `case.py`: the
+board has to slide down a track, and the track is the same 0.35 mm.
 
 ## 5. Assembly
 
-1. Put the SD card in (it inserts from the **bottom** edge), then plug the right-angle
-   USB-C cable into the board's **left-hand** port, angled toward the back. Plug the
-   HY2.0 cable into the I2C header on the top edge.
-2. Thread both cables out through the tray's rear opening (the USB cable goes out
-   through the side slot), then lay the display face-down into the tray. The glass drops
-   onto the ledge.
-3. Screw the 4 x M3 x 6 screws from the back, through the board's corner holes, into
-   the tray's bosses. Snug them only: they pull the display onto the locating lip, and
-   there is 3 mm of material behind the bezel, so a longer screw comes through the
-   front.
-4. Fix the BME280 in the stand's vented rear-left pocket (a dab of hot glue on the
-   edge, not over the sensor) and run its wires into the stand.
-5. Screw the stand to the tray with the 4 x M3 x 12 screws. Run the USB cable out through
-   the notch in the stand's back wall.
-6. Fill the ballast well, cover it with tape, and stick on the rubber feet.
+Nothing is screwed, glued or snapped. The board is lowered into the open top of the
+body, and the retainer drops in behind it and holds it there.
 
-The microSD card stays reachable through the rear openings.
+1. **Put the SD card in first.** It inserts from the **bottom** edge of the board, and
+   once the board is in the case the card cannot be reached or removed -- see the note
+   below. Write it with `tools/sdcard.sh` before you start.
+2. Plug the right-angle USB-C cable into the board's **left-hand** port, angled toward
+   the back, and the HY2.0 cable into the I2C header on the top edge.
+3. Lower the display into the open top of the body, glass forward, and feed both cables
+   out through the openings in the back as it goes down. It travels down a track: two
+   ribs behind the bezel bear on the front of the PCB, outboard of the display module.
+   It stops on the cavity floor. Expect to work the cables and the board at the same
+   time -- it is a close fit, and the board goes in before the cables have anywhere to
+   sit.
+4. Drop the retainer in behind the board, ribs facing the board. Its edges run in the
+   grooves in the side walls; push it down until its top flange is flush with the top
+   face of the case, where it becomes the top strip of the bezel. Its four ribs now
+   press the back of the PCB, and its flange caps the board so it cannot lift out.
+5. Fix the BME280 in the vented rear-left pocket (a dab of hot glue on the edge, not
+   over the sensor) and run its wires in through the back.
+6. Fill the ballast well, cover it with tape, and stick on the rubber feet. Run the USB
+   cable out through the notch in the back wall.
+
+Gravity does the work: the case leans back 18 degrees, so the display's weight presses
+it onto the retainer's ribs and down onto the cavity floor. The retainer is held in by
+nothing but its own weight, and its flange finishes flush with the top face, so there is
+nothing to grip: to take the case apart, lay it face down on a towel and the retainer
+comes straight out (a finger through one of the back openings will start it). For the
+same reason, don't carry the case upside down.
+
+**The microSD card is not serviceable.** The base plate runs across the bottom of the
+board, so the card cannot be withdrawn with the board in the case; the board has to come
+out, which means lifting the retainer and the display back out of the body. That was a
+deliberate choice (2026-12-04): the card only ever changes when the assets change, and
+that needs a reflash in person anyway.
 
 ## 6. First power-on (checklist)
 
@@ -198,8 +223,10 @@ The code has not run on real hardware yet, so check these the first time:
 
 If the picture or touch is mirrored or upside down, the panel timing and pins are in
 `firmware/src/config.h` and the touch mapping is in `gt911.cpp`.
-If the case's screw holes don't line up, your board is rotated relative to Elecrow's
-model. Set `MOUNT_HOLES` in `case/case.py` to the mirrored X values and re-export.
+If the board will not go down the track, check it against `case/case.py --check` rather
+than filing anything: the ribs bear on measured bare patches of the PCB, and a board
+rotated 180 degrees relative to Elecrow's model would put connectors where those patches
+are. `CLEAR` (0.35 mm) is the slack in the track if your printer runs tight.
 
 ## 7. Day-to-day maintenance (remote)
 

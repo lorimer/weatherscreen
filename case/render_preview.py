@@ -33,7 +33,7 @@ def view(parts, elev, azim, name, title):
     fig.savefig(OUT / name, bbox_inches="tight"); plt.close(fig)
 
 body = trimesh.load(OUT / "body.stl")
-retainer = trimesh.load(OUT / "view_retainer_fitted.stl")
+retainer = trimesh.load(OUT / "views" / "retainer_fitted.stl")
 # Stand-in for the display glass so the front view reads correctly.
 glass = trimesh.creation.box((192.9, 1.0, 110.7))
 import math

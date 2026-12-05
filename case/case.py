@@ -29,9 +29,9 @@ design can be clear once seated and still have no way to get there.
 Coordinates (body "local"): X to the viewer's right, Y up the screen, Z toward the
 viewer; Z = 0 is the front face of the glass, the glass is centred on X = Y = 0.
 
-Only two files in ./out are for printing: body.stl and retainer.stl (with .step beside
-them). Anything named view_* is there for render_preview.py to draw and should never go
-to a slicer.
+./out holds exactly two printable parts, body.stl and retainer.stl (with .step beside
+them). Geometry that only exists for render_preview.py to draw goes in ./out/views and
+should never reach a slicer.
 
 Usage:
     pip install cadquery
@@ -118,6 +118,7 @@ CHEEK_T = 5.0
 # the shell's full 191.7 mm would start in mid-air 10.9 mm either side of a 170 mm base.
 
 OUT = Path(__file__).resolve().parent / "out"
+VIEWS = OUT / "views"          # geometry for the preview renderer, never for a slicer
 
 # The PCB is wider than the display module here (181 vs 164.86), so the shell is sized
 # by the board, not the glass.
@@ -498,12 +499,12 @@ def main():
         print(f"{name}: {bb.xlen:.1f} x {bb.ylen:.1f} x {bb.zlen:.1f} mm, "
               f"volume {part.val().Volume() / 1000:.0f} cm^3")
 
-    # Everything else in out/ is for looking at, not for printing. The body is already
-    # exported in the frame it is assembled and printed in, so only the retainer needs a
-    # second copy -- moved into its fitted position -- for render_preview.py to draw.
-    asm = body.union(place(ret))
-    cq.exporters.export(asm, str(OUT / "view_assembly.step"))
-    cq.exporters.export(place(ret), str(OUT / "view_retainer_fitted.stl"), tolerance=0.1)
+    # Out of out/ and into out/views: only printable parts belong beside the parts.
+    # The body is already exported in the frame it is assembled and printed in, so only
+    # the retainer needs a second copy, moved into its fitted position, to draw with.
+    VIEWS.mkdir(exist_ok=True)
+    cq.exporters.export(body.union(place(ret)), str(VIEWS / "assembly.step"))
+    cq.exporters.export(place(ret), str(VIEWS / "retainer_fitted.stl"), tolerance=0.1)
 
     print("fasteners required: none")
     print(f"front ribs bear on the PCB at x +/-{RIB_X[0]:.1f}..{CAV_X:.2f}, z {PCB_FRONT_Z}")

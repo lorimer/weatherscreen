@@ -146,15 +146,36 @@ the unit has to be reachable in person to do it. An ordinary code change does no
 ## 4. Print the case
 
 **Two files, and only two:** `case/out/body.stl` and `case/out/retainer.stl` (with
-`.step` beside each). Everything else in that folder is `view_*` -- geometry
-`render_preview.py` draws the pictures from -- or the pictures themselves. Nothing to
-fasten the two parts with. Edit the parameters at the top of `case/case.py`
+`.step` beside each). The only other geometry, which the preview pictures are drawn
+from, lives in `case/out/views/` and should never reach a slicer. Nothing fastens the
+two parts together. Edit the parameters at the top of `case/case.py`
 (tilt, wall, clearance) and re-run `python3 case.py` to regenerate them.
 
 | Part | Size | Orientation | Notes |
 |---|---|---|---|
 | body | 7.5 x 4.5 x 4.8 in (191.7 x 115 x 120.9 mm) | Base down, as exported | No supports. 0.2 mm layers, 4 walls, 20 % infill. |
 | retainer | 7.3 x 4.3 x 0.6 in (186.1 x 109.1 x 15 mm) | Flat, as exported (ribs up) | No supports. 4 walls, 20 % infill. |
+
+Both are exported already sitting the right way up, so **do not let the slicer
+auto-orient them**.
+
+### Printing from an SD card (Bambu X1C)
+
+An STL on the card will not print: the printer has no slicer in it and its file browser
+only lists sliced files. Slicing happens on the PC either way -- what the card avoids is
+sending the job through a Bambu account.
+
+1. Open `body.stl` in Bambu Studio or OrcaSlicer. **You do not have to sign in**, and the
+   printer does not have to be bound to this computer; pick the X1 Carbon profile and
+   your nozzle (0.4 mm) by hand, and the filament, then slice.
+2. **Export plate sliced file** -- a `.gcode.3mf` -- straight onto the microSD card.
+   (The "Print" button is the one that needs the account. This is not it.)
+3. Put the card in the printer, and pick the file from the touchscreen's SD tab.
+4. Repeat for `retainer.stl`.
+
+One per plate. They would both fit on the 10 in (256 mm) bed together, but the body is
+the long print of the two and there is no reason to risk it for a part that takes an
+hour.
 
 The body is the whole case in one piece -- bezel, board cavity, back, base, ballast well
 and sensor pocket -- so it is a long print, but it needs no supports and nothing is

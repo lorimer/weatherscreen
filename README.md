@@ -184,10 +184,26 @@ and intact at layer 75 of the body's 604. After that the body prints on alone. S
 failure in the body's last 88 % of height costs you only the body, and you never have to
 be at the printer to start a second job.
 
-**Read the time estimate before you start.** The body is a 283 cm3 part 4.8 in tall and
-it is the whole job; if the slicer comes back over the window you have, the levers in
-order of effect are 0.28 mm layers, 3 walls, 15 % infill. Nothing here is threaded or
-loaded -- the retainer carries about 1 N -- so all three are safe on this case.
+**Filament and time for the pair**, computed from the meshes (4 walls, 0.42 mm
+extrusion width, 0.2 mm layers, 20 % infill -- not from a slicer, so treat it as a
+sanity check on what the slicer tells you):
+
+| | body | retainer | plate |
+|---|---|---|---|
+| Solid part | 283 cm3 | 56 cm3 | 339 cm3 |
+| Extruded | 151 cm3 | 32 cm3 | **183 cm3 = about 8 oz (230 g)** |
+| Layers at 0.2 mm | 604 | 75 | 604 |
+| Extrusion path | 1.8 km | 0.4 km | 2.2 km |
+
+On an X1C at 0.2 mm Standard that works out at **5 to 7 hours**. Check the slicer's own
+number before you commit to an unattended run: much over 9 hours means something is
+different -- supports switched on, or a finer layer height than you meant. If you do
+need to claw time back, the levers in order of effect are 0.28 mm layers, 3 walls, 15 %
+infill; nothing here is threaded or loaded (the retainer holds back about 1 N), so all
+three are safe on this case.
+
+Start with **more than 10 oz (300 g)** on the spool. A runout 5 hours into the body is
+the one failure that wastes the whole window.
 
 PETG or PLA both work. The glass sits flush on a 1/8 in (3 mm) ledge with 0.014 in
 (0.35 mm) clearance. If your printer runs tight, increase `CLEAR` in `case.py`: the

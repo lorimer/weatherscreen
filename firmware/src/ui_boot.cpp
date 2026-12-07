@@ -27,7 +27,6 @@ void (*after)() = nullptr;
 
 void set_zoom(void* o, int32_t v) { lv_img_set_zoom((lv_obj_t*)o, (lv_coord_t)v); }
 void set_img_opa(void* o, int32_t v) { lv_obj_set_style_img_opa((lv_obj_t*)o, (lv_opa_t)v, 0); }
-void set_opa(void* o, int32_t v) { lv_obj_set_style_opa((lv_obj_t*)o, (lv_opa_t)v, 0); }
 void set_y(void* o, int32_t v) { lv_obj_set_y((lv_obj_t*)o, (lv_coord_t)v); }
 
 void anim(lv_obj_t* obj, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t delay,
@@ -74,15 +73,20 @@ void show_boot(void (*done)()) {
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_set_pos(bar, 0, lcd::H);
 
-  lv_obj_t* word = label(bar, assets::atk_b50, col::BG, "OLD MAN WEATHER");
-  lv_obj_set_style_text_letter_space(word, 9, 0);
-  lv_obj_align(word, LV_ALIGN_CENTER, 6, 0);  // the tracking adds a gap on the right
-  lv_obj_set_style_opa(word, LV_OPA_TRANSP, 0);
+  // The wordmark is artwork, not a text label. It used to be drawn with
+  // assets::atk_b50, which is the pressure readout's font and is subset to digits -- so
+  // every letter came out as a missing-glyph box on the real panel. tools/gen_wordmark.py
+  // renders it at the same 50 px and 9 px tracking the label asked for, light on the
+  // bar's own colour, so it lands on the bar invisibly and needs no alpha channel.
+  lv_obj_t* word = lv_img_create(bar);
+  lv_img_set_src(word, assets::ic_wordmark_612);
+  lv_obj_center(word);
+  lv_obj_set_style_img_opa(word, LV_OPA_TRANSP, 0);
 
   anim(mark, set_img_opa, LV_OPA_TRANSP, LV_OPA_COVER, 0, T_MARK);
   anim(mark, set_zoom, 218, 256, 0, T_MARK);
   anim(bar, set_y, lcd::H, lcd::H - BAR_H, T_BAR_IN, T_BAR);
-  anim(word, set_opa, LV_OPA_TRANSP, LV_OPA_COVER, T_WORD_IN, T_WORD);
+  anim(word, set_img_opa, LV_OPA_TRANSP, LV_OPA_COVER, T_WORD_IN, T_WORD);
   lv_timer_create(finish_cb, T_HOLD, nullptr);
 }
 

@@ -41,7 +41,7 @@ svg{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:no
 .busy{opacity:.5;transition:opacity .2s}
 </style></head><body>
 <header><h1 id="name">Old Man Weather</h1><span id="sub"></span></header>
-<nav><button data-t="ov" class="on">Overview</button><button data-t="trends">Trends</button><button data-t="se">Settings</button><button data-t="da">Data &amp; updates</button></nav>
+<nav><button data-t="ov" class="on">Overview</button><button data-t="trends">Trends</button><button data-t="scr">Screen</button><button data-t="st">Status</button><button data-t="lg">Log</button><button data-t="se">Settings</button><button data-t="da">Data &amp; updates</button></nav>
 <main>
 <section id="ov" class="on"><div class="grid">
  <div class="card"><h2>Now</h2><div class="big" id="now">--</div><div id="cond" class="note"></div>
@@ -90,6 +90,42 @@ svg{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:no
   <div style="max-height:420px;overflow:auto"><table id="daily"></table></div></div>
 </section>
 
+<section id="scr">
+ <div class="bar"><div class="seg" id="spresets"><button data-s="1">Full size</button><button data-s="2" class="on">Half</button><button data-s="4">Quarter</button></div>
+  <button class="b alt small" id="sref">Refresh</button>
+  <select id="sauto" style="width:auto"><option value="0" selected>no auto-refresh</option><option value="10">every 10 s</option><option value="30">every 30 s</option><option value="300">every 5 min</option></select>
+  <span class="note" id="snote"></span></div>
+ <div class="card"><img id="simg" alt="The station's screen" style="width:100%;max-width:800px;border:1px solid var(--rule);border-radius:6px;background:#F6F3EC;image-rendering:pixelated">
+  <p class="note">The panel's own frame buffer, so this is exactly what is on the glass &ndash; whatever
+  screen is showing, and the right way up if the unit has been flipped. It is an uncompressed image
+  (no JPEG encoder on this chip): about <b>1.1 MB</b> full size, <b>288 KB</b> at half, <b>72 KB</b> at
+  a quarter. Half is plenty to read the display; use full size to check the small type.</p></div>
+</section>
+
+<section id="st">
+ <div class="bar"><div class="seg" id="hpresets"><button data-h="24">24 hours</button><button data-h="48" class="on">2 days</button><button data-h="168">Week</button><button data-h="720">Month</button></div>
+  <button class="b alt small" id="href">Refresh</button><span class="note" id="hnote"></span></div>
+ <div class="card"><h2>Running and online</h2>
+  <h3>Powered</h3><div class="chartbox" id="cUp"></div>
+  <h3>Wi-Fi connected</h3><div class="chartbox" id="cWi"></div>
+  <p class="note">The station writes one health row every <span id="hev">5</span> minutes while it is running, so a
+  <b style="color:#B3261E">red</b> stretch is time it was off or crashed. A tick on the top edge is a restart.</p></div>
+ <div class="card"><h2>Signal and memory</h2>
+  <h3>Wi-Fi signal (dBm)</h3><div class="chartbox" id="cRs"></div>
+  <h3>Lowest free memory (KB)</h3><div class="chartbox" id="cMe"></div></div>
+ <div class="card"><h2>Summary for this range</h2><div class="tiles" id="htiles"></div>
+  <p class="note"><a href="/export/health.csv">Download health.csv</a></p></div>
+</section>
+
+<section id="lg">
+ <div class="bar"><div class="seg" id="lkind"><button data-k="" class="on">Everything</button><button data-k="bad">Problems only</button></div>
+  <select id="ln" style="width:auto"><option value="100">last 100</option><option value="200" selected>last 200</option><option value="500">last 500</option></select>
+  <button class="b alt small" id="lref">Refresh</button><span class="note" id="lnote"></span></div>
+ <div class="card"><table id="log"></table>
+  <p class="note">Newest first. <a href="/export/events.csv">Download events.csv</a>. The log is kept on the card and
+  is trimmed when it gets large, so it is a recent record, not a permanent one.</p></div>
+</section>
+
 <section id="se"><div class="grid">
  <form class="card" id="f1"><h2>Device &amp; location</h2>
   <label>Device name (also the network name)</label><input name="device_name">
@@ -119,8 +155,10 @@ svg{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:no
 <section id="da"><div class="grid">
  <div class="card"><h2>Download</h2><p><a href="/export/pain.csv">pain.csv</a> &ndash; every tap (time, score)</p>
   <p><a href="/export/pressure.csv">pressure.csv</a> &ndash; logged pressure</p><p><a href="/export/daily.csv">daily.csv</a> &ndash; calculated daily values, whole history</p>
+  <p><a href="/export/events.csv">events.csv</a> &ndash; the event log</p><p><a href="/export/health.csv">health.csv</a> &ndash; health rows (the heartbeat)</p>
   <p class="note">Times are Unix seconds (UTC). tools/analyze.py reproduces the analysis on a computer.</p></div>
  <form class="card" id="up" method="POST" action="/update" enctype="multipart/form-data"><h2>Firmware update</h2>
+  <p>Running now: <b id="fwv">&ndash;</b> <span class="note">built <span id="fwb">&ndash;</span></span></p>
   <input type="file" name="fw" accept=".bin"><button class="b">Upload &amp; install</button>
   <p class="note">Use firmware.bin from <code>.pio/build/station/</code>. The station restarts and rolls back automatically if the new version fails to start.</p><div id="upm"></div></form>
  <div class="card"><h2>Restart</h2><button class="b alt" id="rb">Restart station</button></div>
@@ -131,14 +169,18 @@ const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const j=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const f=(v,d=0)=>v==null||isNaN(v)?'--':(+v).toFixed(d);
 const DAY=86400,C={blue:'#2B5F9E',red:'#B3261E',org:'#A84B0C',mut:'#5A564E',grid:'#ECE7DC',axis:'#CFC7B6',grn:'#2F7D4F'};
+const dur=s=>{s=Math.max(0,Math.round(s));if(s<60)return s+' s';if(s<5400)return Math.round(s/60)+' min';
+ const d=Math.floor(s/86400),h=Math.round(s%86400/3600);return d?d+' d '+h+' h':Math.round(s/3600)+' h'};
+const he=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const ago=t=>{if(!t)return 'never';let s=Date.now()/1e3-t;return s<90?'just now':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'};
 let tab='ov';
-$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');tab=b.dataset.t;if(tab=='trends'&&!R.loaded)preset(7);if(tab=='se')loadSet();});
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');tab=b.dataset.t;SC.stop();if(tab=='scr')shot();if(tab=='trends'&&!R.loaded)preset(7);if(tab=='st')health();if(tab=='lg')logv();if(tab=='se')loadSet();if(tab=='da')ov();});
 
 /* ---------------- Overview ---------------- */
 async function ov(){const s=await j('/api/status');$('#name').textContent=s.device_name;$('#sub').textContent=s.place||'';
  $('#now').textContent=f(s.temp_f)+'°F';$('#cond').textContent=s.condition;$('#pr').textContent=f(s.pressure_inhg,2)+' inHg';$('#tr').textContent=s.trend;
- const rows=[['Firmware',s.firmware],['Uptime',Math.round(s.uptime_s/3600)+' h'],['Address',s.ip+' / '+s.hostname+'.local'],['Wi-Fi',s.wifi],
+ $('#fwv').textContent=s.firmware;$('#fwb').textContent=s.build||'unknown';
+ const rows=[['Firmware',s.firmware+', built '+(s.build||'unknown')],['Uptime',dur(s.uptime_s)],['Address',s.ip+' / '+s.hostname+'.local'],['Wi-Fi',s.wifi],
  ['Weather',s.weather_ok?'<span class=ok>OK</span>, '+ago(s.weather_fetched):'<span class=bad>'+s.weather_error+'</span>'],
  ['Sensor',s.sensor+(s.sensor!='none'?', '+ago(s.last_sensor)+(s.sensor_humidity!=null?', '+s.sensor_humidity+'% RH':''):'')],
  ['Storage',s.storage],['Screen assets',s.assets],['Pain taps logged',s.taps],['Pressure samples',s.pressure_samples],['Backlight',s.backlight+'%'],
@@ -310,6 +352,93 @@ function dailyTable(){const big=+$('#bigfall').value||.1;
   `<tr><td>${dstr(d.t)}</td><td>${d.pain!=null?f(d.pain,1):'--'}${d.taps&&d.low_conf?' <span class=pill>1 tap</span>':''}</td><td>${d.taps}</td><td>${d.p_mean!=null?f(d.p_mean,2)+' ('+f(d.p_min,2)+'–'+f(d.p_max,2)+')':'--'}</td><td>${d.fall24==null?'--':(d.fall24>=big?'<b class=bad>':'')+f(d.fall24,2)+' inHg'+(d.fall24>=big?'</b>':'')}</td></tr>`).join('')}
 
 /* ---------------- Settings / Data ---------------- */
+/* ---------------- Screen ----------------
+   An <img> pointed at /screen.bmp, which the device renders from its frame buffer. No
+   canvas and no decoding here: the browser does that. The cache buster matters -- without
+   it a refresh gets the picture from the first load. */
+const SC={scale:2,timer:null,stop(){if(SC.timer){clearInterval(SC.timer);SC.timer=null}}};
+$$('#spresets button').forEach(b=>b.onclick=()=>{SC.scale=+b.dataset.s;
+ $$('#spresets button').forEach(x=>x.classList.toggle('on',x==b));shot()});
+$('#sref').onclick=()=>shot();
+$('#sauto').onchange=()=>{SC.stop();const n=+$('#sauto').value;if(n)SC.timer=setInterval(shot,n*1e3)};
+function shot(){const i=$('#simg'),t0=Date.now();
+ $('#snote').textContent='reading the screen...';
+ i.onload=()=>$('#snote').textContent=`${i.naturalWidth} x ${i.naturalHeight}, took ${((Date.now()-t0)/1e3).toFixed(1)} s`;
+ i.onerror=()=>$('#snote').textContent='Could not read the screen';
+ i.src='/screen.bmp?scale='+SC.scale+'&t='+Date.now()}
+
+/* ---------------- Status ----------------
+   A bucket is either 0 (no heartbeat: the unit was off, crashed, or the card was
+   unwritable) or [rows, wifi_rows, rssi_mean, heap_min_kb, psram_min_kb, restarts].
+   "Powered" is therefore the presence of heartbeats, not a measurement of the supply. */
+const HS={hours:48};
+$$('#hpresets button').forEach(b=>b.onclick=()=>{HS.hours=+b.dataset.h;
+ $$('#hpresets button').forEach(x=>x.classList.toggle('on',x==b));health()});
+$('#href').onclick=()=>health();
+async function health(){
+ const sec=$('#st');sec.classList.add('busy');
+ let h;try{h=await j('/api/health?hours='+HS.hours)}catch(e){sec.classList.remove('busy');$('#hnote').textContent='Could not load health data';return}
+ sec.classList.remove('busy');
+ delete groups['st'];   // the crosshair peers from the previous draw point at dead SVG
+ const bs=h.bucket_s,x0=h.from,x1=h.to,per=Math.max(1,bs/h.every_s),mid=i=>x0+(i+.5)*bs;
+ $('#hev').textContent=Math.round(h.every_s/60);
+ const upS=[],wiS=[],rs=[],me=[],rb=[];
+ let rows=0,wrows=0,boots=0,hmin=null,pmin=null;
+ h.b.forEach((b,i)=>{const t=mid(i);
+  if(!b){upS.push([t,'#F0D2CF']);wiS.push([t,'#ECE7DC']);rs.push([t,null]);me.push([t,null]);return}
+  const f=Math.min(1,b[0]/per),w=b[1]/b[0];
+  upS.push([t,f>=.9?C.grn:'#E0A33C']);wiS.push([t,w>=.99?C.blue:w>0?'#E0A33C':'#F0D2CF']);
+  rs.push([t,b[2]||null]);me.push([t,b[3]]);
+  if(b[5])rb.push(t);
+  rows+=b[0];wrows+=b[1];boots+=b[5];
+  hmin=hmin==null?b[3]:Math.min(hmin,b[3]);pmin=pmin==null?b[4]:Math.min(pmin,b[4])});
+ const strip=d=>({type:'raw',svg:(X,Y)=>d.map(([t,c])=>{const a=X(t-bs/2),w=Math.max(.8,X(t+bs/2)-a);
+  return `<rect x="${a.toFixed(1)}" y="${Y(1).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0)-Y(1)).toFixed(1)}" fill="${c}"/>`}).join('')});
+ const marks={type:'raw',svg:(X,Y)=>rb.map(t=>`<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${Y(1).toFixed(1)}" y2="${(Y(1)+9).toFixed(1)}" stroke="${C.red}" stroke-width="2.5"/>`).join('')};
+ const bAt=t=>{const i=Math.floor((t-x0)/bs);return i>=0&&i<h.b.length?h.b[i]:undefined};
+ const when=t=>{const i=Math.floor((t-x0)/bs);return tstr(x0+i*bs)};
+ chart($('#cUp'),{x0,x1,y0:0,y1:1,h:84,yticks:[],group:'st',layers:[strip(upS),marks],
+  tip:t=>{const b=bAt(t);if(b===undefined)return '';if(!b)return when(t)+'<br><b>no heartbeat</b> (off or crashed)';
+   return when(t)+`<br>${b[0]} of ${Math.round(per)} heartbeats`+(b[5]?`<br><b>${b[5]} restart${b[5]>1?'s':''}</b>`:'')}});
+ chart($('#cWi'),{x0,x1,y0:0,y1:1,h:84,yticks:[],group:'st',layers:[strip(wiS)],
+  tip:t=>{const b=bAt(t);if(b===undefined)return '';if(!b)return when(t)+'<br>no heartbeat';
+   return when(t)+`<br>online for ${b[1]} of ${b[0]} heartbeats`+(b[1]?`<br>${b[2]} dBm average`:'')}});
+ const rv=rs.map(p=>p[1]).filter(v=>v!=null);
+ chart($('#cRs'),{x0,x1,y0:rv.length?Math.min(-90,Math.min(...rv)-5):-90,y1:rv.length?Math.max(-30,Math.max(...rv)+5):-30,
+  h:160,group:'st',layers:[{type:'line',data:rs,color:C.blue,width:2.5}],
+  tip:t=>{const b=bAt(t);return b?when(t)+`<br><b>${b[2]} dBm</b>`:''}});
+ const mv=me.map(p=>p[1]).filter(v=>v!=null);
+ chart($('#cMe'),{x0,x1,y0:mv.length?Math.max(0,Math.min(...mv)-10):0,y1:mv.length?Math.max(...mv)+10:200,
+  h:160,group:'st',layers:[{type:'line',data:me,color:C.grn,width:2.5}],
+  tip:t=>{const b=bAt(t);return b?when(t)+`<br>heap <b>${b[3]} KB</b><br>PSRAM ${b[4]} KB`:''}});
+ const expect=Math.max(1,Math.round((x1-x0)/h.every_s));
+ const T=[[Math.round(rows*100/expect)+'%','of the time it was running'],
+  [rows?Math.round(wrows*100/rows)+'%':'--','of that time online'],
+  [boots,'restart'+(boots==1?'':'s')+' in this range'],
+  [hmin==null?'--':hmin+' KB','lowest free heap'],
+  [pmin==null?'--':pmin+' KB','lowest free PSRAM']];
+ $('#htiles').innerHTML=T.map(t=>`<div class="tile"><div class="v">${t[0]}</div><div class="k">${t[1]}</div></div>`).join('');
+ $('#hnote').textContent=rows+' health rows';
+}
+
+/* ---------------- Log ---------------- */
+const LG={k:''};
+$$('#lkind button').forEach(b=>b.onclick=()=>{LG.k=b.dataset.k;
+ $$('#lkind button').forEach(x=>x.classList.toggle('on',x==b));logv()});
+$('#ln').onchange=()=>logv();$('#lref').onclick=()=>logv();
+async function logv(){
+ const sec=$('#lg');sec.classList.add('busy');
+ let e;try{e=await j('/api/events?n='+$('#ln').value)}catch(x){sec.classList.remove('busy');$('#lnote').textContent='Could not load the log';return}
+ sec.classList.remove('busy');
+ const all=e.slice().reverse(),rows=LG.k=='bad'?all.filter(r=>!r.ok):all;
+ $('#log').innerHTML='<tr><th style="width:190px">When</th><th style="width:110px">What</th><th>Detail</th></tr>'+
+  rows.map(r=>`<tr><td class="note">${r.t?tstr(r.t):'before the clock was set'}</td>`+
+   `<td><span class="pill"${r.ok?'':' style="background:#F0D2CF;color:#B3261E;font-weight:600"'}>${he(r.kind)}</span></td>`+
+   `<td>${he(r.msg)}</td></tr>`).join('');
+ $('#lnote').textContent=rows.length+(LG.k=='bad'?' problem':' event')+(rows.length==1?'':'s')+
+  (LG.k=='bad'?' of '+all.length+' events':'');
+}
+
 async function loadSet(){const s=await j('/api/settings');for(const k in s){$$('[name='+k+']').forEach(e=>{if(e.type!='password')e.value=s[k]})}$('#loc').textContent=s.place?'Current: '+s.place:'No location set';}
 let places=[];$('#qs').onclick=async()=>{const r=await j('/api/geocode?q='+encodeURIComponent($('#q').value));places=r;const sel=$('#qr');
  sel.innerHTML=r.map((p,i)=>`<option value="${i}">${p.name}, ${p.region}</option>`).join('');sel.style.display=r.length?'block':'none';if(r.length)pick(0);else $('#loc').textContent='Nothing found'};

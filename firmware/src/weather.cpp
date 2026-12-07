@@ -4,6 +4,9 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 
+#include "config.h"
+#include "history.h"
+
 namespace weather {
 namespace {
 
@@ -74,7 +77,10 @@ bool fetch(float lat, float lon, Data* out, String* err) {
                "&hourly=pressure_msl"
                "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max"
                "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&timeformat=unixtime"
-               "&past_days=3&forecast_days=5";  // past_days covers the 72 h history graph
+               // past_days must cover the history window, because with no BME280 the
+               // graph is drawn from the API's hourly pressure. Kept in step with
+               // history::HISTORY_DAYS.
+               "&past_days=" + String(history::HISTORY_DAYS) + "&forecast_days=5";
   JsonDocument doc;
   if (!get_json(url, doc, nullptr, err)) return false;
   if (doc["error"] | false) {
@@ -114,7 +120,11 @@ bool fetch(float lat, float lon, Data* out, String* err) {
     if (hp[i].isNull()) continue;
     d.hourly_pressure.emplace_back(ht[i].as<int64_t>(), hp[i].as<float>());
   }
-  d.fetched = time(nullptr);
+  // Leave this at 0 rather than stamping a pre-NTP clock. The UI shows no age for an
+  // unknown fetch time, which is right: the forecast is good, we just cannot say how old
+  // it is. The next refresh stamps it properly once NTP has landed.
+  const int64_t t = time(nullptr);
+  d.fetched = t >= timing::CLOCK_SANE_S ? t : 0;
   d.valid = !isnan(d.temp_f);
   *out = std::move(d);
   return out->valid;

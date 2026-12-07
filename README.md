@@ -101,15 +101,40 @@ screws, nuts or inserts of any kind.
 BME280 to the board's **I2C** HY2.0 header. On this board the HY2.0 headers are along
 the **top** edge, and the I2C one is the middle of the three:
 
-| Board I2C | BME280 |
-|---|---|
-| 3V3 | VIN / VCC |
-| GND | GND |
-| SDA (GPIO 19) | SDA |
-| SCL (GPIO 20) | SCL |
+| Board I2C | BME280 | |
+|---|---|---|
+| 3V3 | VIN / VCC | check the header is 3.3 V, not 5 V |
+| GND | GND | |
+| SDA (GPIO 19) | SDA | |
+| SCL (GPIO 20) | SCL | |
+| 3V3 | **CSB** | selects I2C instead of SPI |
+| GND | **SDO** | sets the address to 0x76 |
 
-The GT911 touch controller (0x5D) and the PCA9557 reset expander (0x18) share this
-bus. The BME280 can be at address 0x76 or 0x77; the firmware finds it automatically.
+**Six-pin breakouts have two extra pins and the I2C header has nowhere to put them.**
+`CSB` and `SDO` are not bus signals, they are straps on the sensor:
+
+- **CSB** (chip select, active low) chooses the interface. Held high the sensor speaks
+  I2C; pulled low it speaks SPI. Most breakouts pull it high on board, so leaving it
+  unconnected usually works -- but not all do, and a floating CSB is a sensor that
+  sometimes does not answer. Tie it to 3V3 and the question goes away.
+- **SDO** picks the address: low is 0x76, high is 0x77. The firmware probes both
+  (`sensor.cpp` tries 0x76 then 0x77), so either is fine -- but **do not leave it
+  floating**, or the address is undefined. Tie it to GND.
+
+Both extra wires go to the 3V3 and GND pins you are already using, so you need two
+spare female-female jumpers rather than a different header.
+
+The GT911 touch controller (0x5D) and the PCA9557 reset expander (0x18) share this bus.
+
+**Confirming it worked:** `board::begin()` scans the bus at every boot and prints what
+answered, so the serial log settles it without any guesswork:
+
+```
+i2c: 3 device(s) answered: 0x18 0x76 0x5D
+```
+
+Two devices (`0x18 0x5D`) means the sensor is not talking: check CSB, then the 3V3 rail,
+then that you are on the I2C header and not a UART one.
 
 ## 3. Build and flash
 
@@ -117,8 +142,9 @@ bus. The BME280 can be at address 0x76 or 0x77; the firmware finds it automatica
 pip install platformio
 cd firmware
 pio run                      # build the station firmware
-pio run -t upload            # first flash over USB
-pio device monitor           # serial log, 115200
+cd .. && tools/flash.sh      # update over USB, KEEPING Wi-Fi and location
+tools/flash.sh --factory     # first flash, or a deliberate clean install
+cd firmware && pio device monitor   # serial log, 115200
 cd .. && tools/sdcard.sh /media/you/CARD   # write the card for this build
 ```
 
@@ -287,7 +313,7 @@ are. `CLEAR` (0.35 mm) is the slack in the track if your printer runs tight.
 
 ## 7. Day-to-day maintenance (remote)
 
-The web page (user `admin`, maintenance password) has four tabs:
+The web page (user `admin`, maintenance password) has seven tabs:
 
 - **Overview**: weather and sensor status, storage, memory, and touch statistics (accepted taps vs. filtered glitches and palm touches).
 - **Trends**: any range from 2 days to the whole history (presets, a custom date range,
@@ -305,6 +331,24 @@ The web page (user `admin`, maintenance password) has four tabs:
   - How many hours after a 3, 12 or 24 h pressure change pain tends to follow (0-48 h).
   - Pain by time of day, a month-by-month table, and daily values downloadable for
     the selected range.
+- **Screen**: a picture of what is on the station's screen right now, taken from the panel
+  itself, so it shows whatever is showing -- the main screen, the boot screen, or a fault
+  message. Full size, half or quarter (1.1 MB, 288 KB, 72 KB -- half is readable and the
+  default), with an optional auto-refresh. Use this before asking anyone in the house to
+  describe what they see.
+- **Status**: how the station has been, over 24 hours, 2 days, a week or a month.
+  - **Powered** -- green where it was running, red where it was not. The station writes a
+    heartbeat every 5 minutes, so a gap is the only record of a power cut there is, and a
+    tick on the top edge is a restart.
+  - **Wi-Fi connected**, on the same timeline, so "on but offline" looks different from
+    "off".
+  - Wi-Fi signal and lowest free memory, and tiles for the share of the range it was
+    running and online, restarts, and the memory low-water marks.
+- **Log**: what the station has done and what went wrong -- restarts with the reason, Wi-Fi
+  coming and going, every weather fetch and its error text, pain taps, firmware uploads,
+  and who opened this page or got the password wrong. Newest first, with a "Problems only"
+  filter and a CSV download. It is kept on the card and trimmed when it gets large, so it
+  is a recent record rather than a permanent one.
 - **Settings**: device name, location, brightness, Wi-Fi, password, and analysis parameters.
 - **Data & updates**: CSV downloads, firmware upload, restart. An upload goes into the
   spare app slot and rolls itself back if it crashes in its first minute.

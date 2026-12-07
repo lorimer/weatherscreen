@@ -131,6 +131,15 @@ int main() {
   if (!check_assets()) return 1;
   printf("assets: %u bytes loaded and checked\n", (unsigned)assets::bytes_loaded());
 
+  // The boot screen. This is exactly where the missing-glyph bug hid for a month: the
+  // wordmark was drawn with assets::atk_b50, a digits-only font, so every letter came
+  // out as a box on the real panel -- and nothing here ever rendered the boot screen to
+  // catch it. Captured after the reveal completes (T_WORD_IN + T_WORD = 1000 ms) and
+  // before it hands over at T_HOLD = 1900 ms.
+  ui::detail::show_boot(+[] {});
+  run(1400);
+  save("0_boot");
+
   ui::show_main();
   run(200);
   save("1_main");

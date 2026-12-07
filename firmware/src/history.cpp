@@ -217,6 +217,19 @@ void recompute() {
   Lock l;
   Snapshot s;
   s.wx = wx;
+  // Barometric outlook per forecast day, taken from the same hourly series the graph is
+  // drawn from. Read before the copy drops it -- api_at() works on the global wx, which
+  // still has it, but doing this here keeps the two uses of the series together.
+  for (int k = 0; k < 3; ++k) {
+    const int64_t d0 = wx.valid ? wx.next[k].date : 0;
+    if (d0 <= 0) continue;
+    const float noon = api_at(d0 + 43200), open = api_at(d0), close = api_at(d0 + 86400);
+    if (!std::isnan(noon)) s.fc_pressure_inhg[k] = noon * HPA_TO_INHG;
+    // The day's net change divided by 8, which puts it in hPa per 3 h -- the units
+    // classify() already thresholds. So "falling" means the same thing on a forecast day
+    // as it does on the live readout, rather than needing a second set of numbers.
+    if (!std::isnan(open) && !std::isnan(close)) s.fc_trend[k] = classify((close - open) / 8.0f);
+  }
   s.wx.hourly_pressure.clear();
   s.wx_valid = wx.valid;
   s.series_end = end;

@@ -31,7 +31,7 @@ namespace assets {
   X(ic_drizzle_104) X(ic_drizzle_50) X(ic_rain_104) X(ic_rain_50)             \
   X(ic_snow_104) X(ic_snow_50) X(ic_thunder_104) X(ic_thunder_50)             \
   X(ic_arrow_down) X(ic_arrow_up) X(ic_arrow_right)                           \
-  X(ic_logo_250)
+  X(ic_logo_250) X(ic_wordmark_612)
 
 #define ASSET_X_FONT(n) extern const lv_font_t* n;
 #define ASSET_X_IMAGE(n) extern const lv_img_dsc_t* n;

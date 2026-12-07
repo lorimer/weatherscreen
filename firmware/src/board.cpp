@@ -200,6 +200,13 @@ void lvgl_tick() {
   }
 }
 
+const uint16_t* frame_buffer() {
+  if (!panel) return nullptr;
+  void* fb = nullptr;
+  if (esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb) != ESP_OK) return nullptr;
+  return (const uint16_t*)fb;
+}
+
 uint32_t touches_accepted() { return gt911::accepted(); }
 uint32_t touches_filtered() { return gt911::filtered(); }
 

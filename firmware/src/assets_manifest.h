@@ -55,9 +55,10 @@ constexpr Entry MANIFEST[] = {
     {"ic_snow_50.img",             5016, 0xCB2BCC1D},
     {"ic_thunder_104.img",        21648, 0x3DA4F4E7},
     {"ic_thunder_50.img",          5016, 0xAE0C6B50},
+    {"ic_wordmark_612.img",       68560, 0xF9421D60},
 };
 
 constexpr size_t MANIFEST_N = sizeof(MANIFEST) / sizeof(MANIFEST[0]);
-constexpr uint32_t MANIFEST_BYTES = 537984;
+constexpr uint32_t MANIFEST_BYTES = 606544;
 
 }  // namespace assets

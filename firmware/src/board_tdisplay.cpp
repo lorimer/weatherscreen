@@ -551,6 +551,11 @@ void lvgl_tick() {
   }
 }
 
+// The rig has no panel-sized frame buffer, but it has something better for this: the
+// canvas LVGL renders the real 800x480 screen into, which is exactly what the product's
+// frame buffer holds. So the web Screen view works on the rig too.
+const uint16_t* frame_buffer() { return (const uint16_t*)canvas; }
+
 uint32_t touches_accepted() { return t.accepted; }
 uint32_t touches_filtered() { return t.filtered; }
 

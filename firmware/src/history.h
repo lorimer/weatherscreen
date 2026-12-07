@@ -9,8 +9,15 @@
 
 namespace history {
 
-constexpr int SERIES_POINTS = 145;         // 72 h at 30-minute steps, ending "now"
+// The history window the two graphs share. 5 days at the user's request on 2026-12-05,
+// up from 3: pressure systems move on a 2-5 day cycle, so three days often showed less
+// than one, and correlating pain with a pressure change needs the whole swing in view.
+//
+// One sample per pixel is the point of the 30-minute step -- see CHART_W in ui_main.cpp,
+// which derives the chart's width from SERIES_POINTS rather than the other way round.
+constexpr int HISTORY_DAYS = 5;
 constexpr int64_t SERIES_STEP_S = 1800;
+constexpr int SERIES_POINTS = HISTORY_DAYS * 24 * 3600 / (int)SERIES_STEP_S + 1;  // 241
 
 enum class Trend { Unknown, FallingFast, Falling, Steady, Rising, RisingFast };
 
@@ -22,10 +29,16 @@ struct Snapshot {
   Trend trend = Trend::Unknown;
   float pressure_series[SERIES_POINTS];   // inHg, NAN = no data
   float pain_series[SERIES_POINTS];       // 1..5, NAN = no data (line breaks)
+  // Barometric outlook for wx.next[0..2]. The API's hourly pressure already runs five
+  // days into the future -- it is fetched for the history graph and was simply never
+  // read past "now" -- so this costs no extra request.
+  float fc_pressure_inhg[3];              // local-noon sea level, NAN = unknown
+  Trend fc_trend[3];                      // that day's net change
   int64_t series_end = 0;
   int32_t utc_offset_s = 0;
   Snapshot() {
     for (int i = 0; i < SERIES_POINTS; ++i) pressure_series[i] = pain_series[i] = NAN;
+    for (int k = 0; k < 3; ++k) { fc_pressure_inhg[k] = NAN; fc_trend[k] = Trend::Unknown; }
   }
 };
 

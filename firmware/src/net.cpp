@@ -8,6 +8,7 @@
 #include <atomic>
 
 #include "config.h"
+#include "events.h"
 #include "history.h"
 #include "sensor.h"
 #include "settings.h"
@@ -29,6 +30,9 @@ SemaphoreHandle_t err_mtx = xSemaphoreCreateMutex();
 
 bool services_up = false;
 bool time_started = false;
+bool was_connected = false;   // edge detection, so the log gets transitions not a poll
+bool clock_logged = false;
+uint32_t last_health = 0;
 uint32_t last_wx_try = 0, last_wx_ok = 0, last_sensor = 0, last_recompute = 0, last_reconnect = 0;
 uint32_t connected_since = 0;
 int64_t last_logged_slot = 0;
@@ -46,8 +50,14 @@ void start_ota() {
   ArduinoOTA.setHostname(settings::hostname().c_str());
   ArduinoOTA.setPassword(s.admin_pass.c_str());
   ArduinoOTA.setRebootOnSuccess(true);
-  ArduinoOTA.onStart([] { ui::post_updating(true); });
-  ArduinoOTA.onError([](ota_error_t) { ui::post_updating(false); });
+  ArduinoOTA.onStart([] {
+    ui::post_updating(true);
+    events::log(events::Kind::Update, true, "ArduinoOTA upload started");
+  });
+  ArduinoOTA.onError([](ota_error_t e) {
+    ui::post_updating(false);
+    events::log(events::Kind::Update, false, "ArduinoOTA failed, error %d", (int)e);
+  });
   ArduinoOTA.begin();
 }
 
@@ -85,6 +95,15 @@ void manage_wifi() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!connected_since) connected_since = now;
     offline_since = 0;
+    if (!was_connected) {
+      was_connected = true;
+      events::log(events::Kind::Wifi, true, "up on %s, %s, %d dBm", s.ssid.c_str(),
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      // At warn level on purpose, which is the shipped debug level: this is the only
+      // way to learn the station's address without already knowing it (OPEN.md Q-009).
+      log_w("Wi-Fi up: %s as %s / %s.local", WiFi.localIP().toString().c_str(),
+            settings::hostname().c_str(), settings::hostname().c_str());
+    }
     if (!time_started) {
       configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov");
       time_started = true;
@@ -95,11 +114,16 @@ void manage_wifi() {
       WiFi.softAPdisconnect(true);
       WiFi.mode(WIFI_STA);
       ap_on = false;
+      events::log(events::Kind::Wifi, true, "hotspot off, station link stable");
     }
     return;
   }
 
   connected_since = 0;
+  if (was_connected) {
+    was_connected = false;
+    events::log(events::Kind::Wifi, false, "link lost");
+  }
   if (!offline_since) offline_since = now ? now : 1;
   if (!s.has_wifi()) return;
   if (now - last_reconnect > 60000) {
@@ -111,6 +135,8 @@ void manage_wifi() {
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(ap_name().c_str(), s.admin_pass.c_str());
     ap_on = true;
+    events::log(events::Kind::Wifi, false, "offline %u min, hotspot %s up",
+                (unsigned)((now - offline_since) / 60000), ap_name().c_str());
     services_up = false;
     start_services();
   }
@@ -141,11 +167,13 @@ void do_weather() {
     if (dirty) settings::save();
     history::recompute();
     last_recompute = now;
+    events::log(events::Kind::Weather, true, "ok: %.0fF, code %d, %u hourly",
+                d.temp_f, d.code, (unsigned)d.hourly_pressure.size());
   } else {
     // Keep showing the last good forecast; the screen notes when it is stale.
     if (now - last_wx_ok > timing::WEATHER_REFRESH_MS) wx_ok = false;
     set_err(err);
-    log_w("Weather fetch failed: %s", err.c_str());
+    events::log(events::Kind::Weather, false, "fetch failed: %s", err.c_str());
   }
 }
 
@@ -154,7 +182,7 @@ void do_sensor() {
   if (last_sensor && now - last_sensor < timing::SENSOR_READ_MS) return;
   last_sensor = now;
   int64_t t = time(nullptr);
-  if (t < 1700000000) return;  // need a real clock to timestamp
+  if (t < timing::CLOCK_SANE_S) return;  // need a real clock to timestamp
   auto r = sensor::read();
   if (r.ok) {
     int64_t slot = t / (timing::SENSOR_LOG_MS / 1000);
@@ -179,6 +207,18 @@ void task(void*) {
       history::recompute();
       last_recompute = now;
     }
+    // The clock landing is worth one line: every timestamp before it is unusable, so
+    // this marks where the log starts being able to say when anything happened.
+    if (!clock_logged && time(nullptr) >= timing::CLOCK_SANE_S) {
+      clock_logged = true;
+      events::log(events::Kind::Clock, true, "NTP set, offset %+d min",
+                  (int)(settings::get().utc_offset_s / 60));
+    }
+    if (clock_logged && (!last_health || now - last_health >= timing::HEALTH_EVERY_S * 1000)) {
+      last_health = now ? now : 1;
+      events::sample_health();
+    }
+    events::flush();
     if (services_up) {
       web::handle();
       ArduinoOTA.handle();

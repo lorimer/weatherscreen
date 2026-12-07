@@ -16,7 +16,7 @@ page = (HERE.parent.parent / "src" / "web_page.h").read_text()
 PAGE = re.search(r'R"HTML\((.*)\)HTML"', page, re.S).group(1)
 # The device serves this from flash; read the generated source so the mock matches.
 FAVICON = bytes(int(b, 16) for b in re.findall(
-    r"0x([0-9A-F]{2})", (HERE.parent.parent / "src" / "icons" / "favicon.h").read_text()))
+    r"0x([0-9A-F]{2})", (HERE.parent.parent / "src" / "favicon.h").read_text()))
 INHG = 0.02953
 OFF = -7 * 3600
 NOW = int(time.time()) // 600 * 600
@@ -113,12 +113,93 @@ def correlation(fr, to):
             out.append({"window_h": w, "lag_h": lag, "r": None if c is None else round(c, 3), "n": n})
     return {"lags": out}
 
+# ---- the diagnostic log and the health heartbeat ----
+# Deliberately not a clean record: two outages (one of them crossing a bucket boundary),
+# a reboot, an hour offline and a stretch of low heap, because those are the only things
+# the Health tab exists to show.
+EVERY = 300
+OUTAGES = [(NOW - 31 * 3600, NOW - 29 * 3600), (NOW - 9 * 3600, NOW - 8 * 3600 - 1500)]
+health, up = [], 0
+for t in range(NOW - 32 * 86400, NOW + 1, EVERY):
+    if any(a <= t < b for a, b in OUTAGES):
+        up = 0
+        continue
+    up += EVERY
+    offline = NOW - 20 * 3600 <= t < NOW - 19 * 3600
+    rssi = 0 if offline else round(-55 + 12 * math.sin(t / 7000) + random.gauss(0, 3))
+    heap = 180 if t < NOW - 6 * 3600 else 120 + round(20 * math.sin(t / 3000))
+    health.append((t, rssi, 0 if offline else 1, heap, 6100, up))
+
+KINDS = ["boot", "wifi", "clock", "weather", "tap", "update", "auth", "card", "error"]
+events = []
+for t, rssi, wifi, heap, psram, u in health[::7]:
+    k = random.choice(KINDS)
+    ok = not (k in ("error", "card") or (k == "weather" and random.random() < 0.3))
+    msg = {"boot": "booted 1.5.0, reset: power on", "wifi": f"up on HomeNetwork, 192.168.1.50, {rssi} dBm",
+           "clock": "NTP set, offset -420 min", "weather": "ok: 72F, code 0, 96 hourly" if ok else "fetch failed: connection refused",
+           "tap": f"pain {random.randint(1,5)}", "update": "upload started from 192.168.1.9",
+           "auth": "page opened from 192.168.1.9", "card": "assets failed: atk_b27.font: not on the card",
+           "error": "3 bad passwords from 192.168.1.77"}[k]
+    events.append({"t": t, "kind": k, "ok": ok, "msg": msg})
+events.append({"t": 0, "kind": "boot", "ok": True, "msg": "booted 1.5.0, reset: power on"})
+events.sort(key=lambda e: e["t"])
+
+# The Screen view's source. The device sends its own frame buffer; the mock sends the
+# host renderer's picture of the main screen, which is the same pixels by construction
+# (firmware/test/host renders the real LVGL code), re-encoded as the same 24-bit BMP.
+def screen_bmp(q):
+    from PIL import Image
+    sc = int(q.get("scale", 2))
+    sc = sc if sc in (1, 2, 4) else 2
+    src = HERE.parent.parent.parent / "docs" / "1_main.png"
+    im = Image.open(src).convert("RGB")
+    if im.size != (800, 480):
+        im = im.resize((800, 480), Image.LANCZOS)
+    if sc > 1:
+        im = im.resize((800 // sc, 480 // sc), Image.BOX)
+    w, h = im.size
+    rows = b"".join(bytes(bytearray(
+        b for px in [im.getpixel((x, y)) for x in range(w)] for b in (px[2], px[1], px[0])))
+        for y in range(h - 1, -1, -1))          # BMP rows are bottom-up, pixels BGR
+    hdr = (b"BM" + (54 + len(rows)).to_bytes(4, "little") + bytes(4) +      # file header
+           (54).to_bytes(4, "little") +
+           (40).to_bytes(4, "little") +                                     # info header
+           w.to_bytes(4, "little") + h.to_bytes(4, "little") +
+           (1).to_bytes(2, "little") + (24).to_bytes(2, "little") +
+           bytes(4) + len(rows).to_bytes(4, "little") + bytes(16))
+    assert len(hdr) == 54, len(hdr)
+    return hdr + rows
+
+def health_json(q):
+    to = int(q.get("to", 0)) or NOW
+    hours = int(q.get("hours", 48))
+    fr = int(q.get("from", 0)) or to - hours * 3600
+    NB, span = 240, max(3600, to - fr)
+    b = [None] * NB
+    prev_up = -1
+    for t, rssi, wifi, heap, psram, u in health:
+        reboot = prev_up >= 0 and u < prev_up
+        prev_up = u
+        if not (fr <= t < to):
+            continue
+        i = (t - fr) * NB // span
+        if not 0 <= i < NB:
+            continue
+        k = b[i] = b[i] or [0, 0, 0, heap, psram, 0]
+        k[0] += 1; k[1] += wifi; k[2] += rssi if wifi else 0
+        k[3] = min(k[3], heap); k[4] = min(k[4], psram); k[5] += reboot
+    out = [0 if k is None else [k[0], k[1], k[2] // k[1] if k[1] else 0, k[3], k[4], k[5]]
+           for k in b]
+    return {"from": fr, "to": to, "bucket_s": span // NB, "every_s": EVERY,
+            "rows": sum(k[0] for k in b if k), "b": out}
+
 STATUS = {"device_name": "oldmanweather-a1b2", "hostname": "oldmanweather-a1b2", "place": "Grand Junction, Colorado, United States",
-          "firmware": "1.1.0", "uptime_s": 86400 * 3, "ip": "192.168.1.50", "wifi": "HomeNetwork (-52 dBm)", "weather_ok": True,
+          "firmware": "1.5.0", "build": "2026-12-06", "uptime_s": 86400 * 3, "ip": "192.168.1.50", "wifi": "HomeNetwork (-52 dBm)", "weather_ok": True,
           "weather_error": "", "weather_fetched": NOW - 300, "sensor": "BME280", "last_sensor": NOW - 60, "sensor_humidity": 31,
           "storage": "microSD, 3 of 15193 MB used", "taps": len(taps), "pressure_samples": len(pres), "backlight": 100,
           "touch_ok": len(taps) + 40, "touch_filtered": 37, "heap": 180000, "psram": 6100000, "pressure_inhg": 29.84,
-          "trend": "falling", "temp_f": 72, "condition": "Sunny"}
+          "trend": "falling", "temp_f": 72, "condition": "Sunny",
+          "health_every_s": 300, "events": "1482 logged, 0 dropped, 61 KB on microSD"}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -133,9 +214,12 @@ class H(BaseHTTPRequestHandler):
         routes = {"/api/status": lambda: STATUS, "/api/range": lambda: {"first": taps[0][0], "now": NOW},
                   "/api/series": lambda: series(fr, to), "/api/daily": lambda: daily(fr, to),
                   "/api/profile": lambda: profile(fr, to), "/api/correlation": lambda: correlation(fr, to),
-                  "/api/settings": lambda: {"device_name": "oldmanweather-a1b2"}}
+                  "/api/settings": lambda: {"device_name": "oldmanweather-a1b2"},
+                  "/api/health": lambda: health_json(q),
+                  "/api/events": lambda: events[-min(500, max(1, int(q.get("n", 200)))):]}
         if u.path == "/": return self.send(PAGE, "text/html")
         if u.path == "/favicon.ico": return self.send(FAVICON, "image/x-icon")
+        if u.path == "/screen.bmp": return self.send(screen_bmp(q), "image/bmp")
         if u.path in routes: return self.send(json.dumps(routes[u.path]()))
         self.send_response(404); self.end_headers()
 

@@ -35,6 +35,14 @@ void lvgl_unlock();
 // Run LVGL timers; call from loop().
 void lvgl_tick();
 
+// The panel's own frame buffer, RGB565, lcd::W x lcd::H, row-major, no padding -- what
+// is physically on the glass, already rotated if set_flipped() is on, and whatever screen
+// is showing (boot and fault screens included, since they are drawn the same way). Served
+// by the web Screen view. nullptr on a board whose buffer cannot be read back.
+//
+// Hold lvgl_lock() while reading it, or a frame can be caught half drawn.
+const uint16_t* frame_buffer();
+
 // Touch diagnostics for the web status page.
 uint32_t touches_accepted();
 uint32_t touches_filtered();

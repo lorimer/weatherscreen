@@ -11,6 +11,7 @@
 #include "assets.h"
 #include "board.h"
 #include "config.h"
+#include "events.h"
 #include "history.h"
 #include "net.h"
 #include "sensor.h"
@@ -41,11 +42,17 @@ void setup() {
     ESP.restart();
   }
   storage::begin();
+  // Straight after the card is mounted, so the boot line (with the reset reason) is the
+  // first thing in the log and an asset failure below is the second.
+  events::begin();
+  if (!storage::ready())
+    events::log(events::Kind::Card, false, "no card and no filesystem");
   // The fonts and artwork live on the card, so this has to happen before any screen is
   // built -- and after storage::begin(), which is what mounted the card. A failure is
   // not fatal: ui::begin() puts up the card diagnostic and the network task still
   // starts, so the unit can be updated or inspected remotely.
-  assets::begin();
+  if (!assets::begin())
+    events::log(events::Kind::Card, false, "assets failed: %s", assets::error());
   sensor::begin();
   history::begin();
 
@@ -68,6 +75,10 @@ void loop() {
   if (!marked_valid && millis() > 60000) {
     esp_ota_mark_app_valid_cancel_rollback();
     marked_valid = true;
+    // The one line that says an update stuck. Without it a rollback is invisible: the
+    // unit simply reports the old version and nothing records that a new one was tried.
+    events::log(events::Kind::Boot, true, "ran 60 s, %s kept (rollback cancelled)",
+                FW_VERSION);
   }
   delay(5);
 }

@@ -25,12 +25,22 @@ https://claude.ai/artifact/3aJ42WvrSd87xt9uVHgQEn -- four static artboards, no a
 Direction A (cloud gent) is the chosen one; its Boot artboard is exported to
 `docs/boot_screen_reference.png` and reproduced in firmware by `tools/gen_logo.py`.
 
-## Status (as of v1.2.0, 2026-11-07)
+## Status (as of v1.6.0, 2026-12-07)
 
-- **Never run on the CrowPanel yet** (nor on the Waveshare), but no longer never run at
-  all. `env:tdisplay` brings the firmware up on a LilyGO T-Display-S3 (a 320x170 panel),
-  with the real UI rendered into a PSRAM canvas and shown scaled. See docs/TEST_RIG.md,
-  and "What the hardware bring-up found" below for what it caught.
+- **In production, running 1.6.0.** The station is in service in the family member's
+  home and the only way to it is OTA over the VPN. 1.6.0 went on 2026-12-07 and every
+  check on it passed (`audit/2026-12-07-ota-1.6.0.md`): the event log, the health
+  heartbeat and the three web-only tabs it added -- Screen, Status, Log -- all work on
+  the device. 1.4.1 was the previous image; 1.5.0 and 1.5.1 were never flashed.
+- **What this means for every change from here**: it ships by OTA to a unit someone
+  depends on. Rollback covers an image that fails to boot, not one that boots and
+  misbehaves, and an asset change needs the card rewritten in the same visit -- inside a
+  case designed never to be opened again.
+- The firmware has run on the CrowPanel since 2026-12-05 (see "What the first flash
+  found"). Before that it ran only on the bring-up rig: `env:tdisplay` brings the
+  firmware up on a LilyGO T-Display-S3 (a 320x170 panel), with the real UI rendered into
+  a PSRAM canvas and shown scaled. See docs/TEST_RIG.md, and "What the hardware bring-up
+  found" below for what it caught.
 - That rig cannot weigh down the product, and this is a constraint to keep: no
   production file branches on `BOARD_TDISPLAY_S3` and the rig's two files are excluded
   by `build_src_filter`. It now costs production nothing at all -- the shared API it
@@ -48,9 +58,59 @@ Direction A (cloud gent) is the chosen one; its Boot artboard is exported to
   fits and goes together as designed. Two faults, both in the body and both now fixed:
   the wall was opened at the battery socket instead of the USB-C port, and the sensor
   pocket undercut the left buttress. See "What the first print found".
-- Next step on the user's side: flash, assemble, and work through the first-power-on
-  checklist in README §6. The case is printed; whether the revised body gets reprinted
-  or the printed one gets cut is `OPEN.md` Q-003.
+- Still open on the hardware side: no BME280 is wired yet, so pressure comes from the
+  hourly API values; the revised body (USB-C window, no sensor pocket) has not been
+  printed, and whether it gets reprinted or the printed one gets cut is `OPEN.md` Q-003;
+  touch dying for three boots and then recovering is unexplained (Q-005).
+
+### What the first flash on the CrowPanel found (2026-12-05)
+
+Flashed the real product board for the first time (esptool straight onto the erased
+chip, `firmware.factory.bin`). It boots and the app runs. Three things, and the first
+one is a lesson about reading error codes rather than pattern-matching them:
+
+1. **`ESP_ERR_INVALID_STATE` (259) from the I2C HAL means a plain NACK**, not a driver
+   fault. The log filled with `i2cWriteReadNonStop(): ... [259] ESP_ERR_INVALID_STATE`
+   at 80 lines a second, which reads exactly like a broken driver, and the first guess
+   here was that Arduino-ESP32 3.x could not do a repeated start. It can. In IDF 5.5
+   `i2c_master.c`, `s_i2c_transaction_start()` ends with
+   `if (atomic_load(&i2c_master->status) != I2C_STATUS_DONE) ret = ESP_ERR_INVALID_STATE;`
+   -- a bare assignment with no message -- and the ISR sets a non-DONE status on
+   `I2C_LL_INTR_NACK`. So an absent device, an arbitration loss and a timeout all
+   surface as 259. `ESP_ERR_NOT_FOUND` comes only from `i2c_master_probe()`, which is
+   why `board::begin()` now scans the bus with zero-length transactions and prints what
+   answered. **Do not read 259 as a driver bug. Scan the bus first.**
+
+2. **Touch was dead for three boots, then started working on its own.** For the first
+   three boots the scan reported `i2c: 1 device(s) answered: 0x18` -- the PCA9557 and
+   nothing else, no GT911 at 0x5D or 0x14. The expander was provably fine throughout:
+   its registers read back `cfg(0x03)=0xFE`, `out(0x01)=0xFD`, which is bit 0 an output
+   driven high (reset released) and bit 1 handed back as an input, exactly what
+   `reset_panel_and_touch()` asks for. A diagnostic tried five reset variations -- ours,
+   Elecrow's (all eight expander pins driven as outputs, which their
+   `Out.setMode(IO_OUTPUT)` does and ours did not), INT held high to select 0x14, and
+   both with much longer delays -- and the GT911 answered in none of them.
+
+   After the board had been handled a few times to get the SD card in and out, it came
+   up as `i2c: 2 device(s) answered: 0x18 0x5D` and touch has worked since. So the
+   firmware and the address sequence were right all along, and the fix was mechanical.
+   **This is logged as an intermittent, `OPEN.md` Q-005, not as closed** -- an input
+   that disappears is the worst failure this product can have, because touch is the only
+   input and the user cannot diagnose it.
+
+3. **The SD card was blank**, so the firmware put up the card diagnostic exactly as
+   designed: `assets: atk_b131.font: not on the card`. Working as intended, but a card
+   has to be written with `tools/sdcard.sh` before a first boot means anything. Once the
+   card was written the station booted properly: the boot screen, then the UI, with
+   touch working. **`lv_font_load` off the card into PSRAM therefore works on real
+   hardware**, which until now had only ever been exercised in the host renderer.
+
+No BME280 answered either, which is expected -- nothing is wired to the HY2.0 header
+yet. Once one is, it should appear in the boot scan at 0x76 or 0x77.
+
+Measured from the chip while in there, since the 4 MB has driven so much of this
+design: `Features: Embedded PSRAM 8MB (AP_3v3)`, and flash `c8:4016` = GD25Q32,
+**4 MB confirmed**. The flash budget was necessary; RAM never was.
 
 ### What the hardware bring-up found (2026-11-07)
 
@@ -136,7 +196,8 @@ missed a dead network path and a visibly broken graph.
 firmware/src/
   main.cpp        setup/loop; watchdog 30 s; marks the OTA image valid after 60 s (rollback)
   config.h        pins, panel timing, IO-expander bits, colours (match the mockup)
-  board.h         the board API every board layer implements
+  board.h         the board API every board layer implements, including
+                  frame_buffer(), which the web Screen view reads
   board_crowpanel.cpp  THE PRODUCT BOARD: Elecrow CrowPanel 7.0" (env station)
   board.cpp       Waveshare 7B (env waveshare), kept building in case one turns up
   gt911.*         GT911 register access + the invisible touch filter, shared by both
@@ -161,6 +222,9 @@ firmware/src/
   weather.*       Open-Meteo forecast + geocoding (HTTPS, setInsecure on purpose)
   sensor.*        minimal BME280/BMP280 driver (0x76/0x77) + sea-level reduction
   storage.*       append-only CSVs on the card (SPI), small LittleFS fallback
+  events.*        diagnostic event log (RAM ring -> /events.csv) and the health
+                  heartbeat (/health.csv). log() is safe from either core; flush() is
+                  net-task only. Web admin only -- nothing here reaches the screen
   history.*       thread-safe data store; snapshot for the UI; JSON for the web API
   pain.*          pain analysis (plain C++, host-tested)
   trends.*        long-term aggregates (plain C++, host-tested)
@@ -204,12 +268,26 @@ loop must hold `board::lvgl_lock()`.
 - `/pressure.csv`: `unix_utc,station_hpa,sealevel_hpa,temp_c,humidity_pct`. Rows with an
   empty or nan station value are hourly API pressure, logged only when no sensor is
   present.
+- `/events.csv`: `unix_utc,kind,ok,message`, and `/health.csv`:
+  `unix_utc,rssi,wifi,heap_kb,psram_kb,uptime_s`, one row every 5 minutes. **These two
+  are the only files the firmware ever deletes from**: each is capped (256 kB on a card,
+  8 kB on the LittleFS fallback) and rolls to a single `.1`. A `t` of 0 means the row was
+  written before NTP landed. `docs/decisions.md` D-018.
 
 ### Web API (all Basic auth)
 `/api/status`, `/api/settings` (GET/POST), `/api/geocode?q=`, `/api/restart` (POST),
 `/api/range`, and `/api/series|daily|profile|correlation?from=&to=` (unix seconds;
-`hours=` also accepted), `/export/pain.csv|pressure.csv|daily.csv?from=&to=`,
-`/update` (POST multipart firmware).
+`hours=` also accepted), `/api/events?n=`, `/api/health?hours=|from=&to=`,
+`/export/pain.csv|pressure.csv|daily.csv?from=&to=`, `/export/events.csv`,
+`/export/health.csv`, `/update` (POST multipart firmware).
+
+Plus `/screen.bmp?scale=1|2|4`: a 24-bit BMP of the panel's frame buffer, which is what
+is physically on the glass (`docs/decisions.md` D-021).
+
+The page has seven tabs: Overview, Trends, Screen, Status, Log, Settings, Data & updates.
+Status (the health metrics) and Log are v1.5.0, Screen is v1.6.0, and all three are
+web-only by decision (`docs/decisions.md` D-017). The Status tab was called Health until
+D-020.
 
 ## The board changed (2026-12-04)
 
@@ -376,6 +454,29 @@ re-reading the coordinates that were wrong in the first place.
   top. **Unverified on hardware.** If the image or touch is upside down, fix it in
   `config.h`/`board.cpp`, and in `case.py` mirror `TABS` X.
 
+## Versioning (user's rule, 2026-12-06)
+
+**Always increment `FW_VERSION` when the firmware changes. Every image that leaves this
+machine gets its own number** -- flashed over USB, handed over as a file, or pushed by
+OTA. A fourth component is fine for a trivial build: 1.4.1.1 is better than shipping
+1.4.1 twice.
+
+It is one line in `firmware/platformio.ini`, and `FW_BUILD` on the line below it is the
+release date, bumped at the same time. The web page's update card and the Overview both
+print the pair, and the maintenance screen prints the version, so this is how anyone
+tells what a unit is running.
+
+Why the user asked: 1.4.0 was built and handed over twice on 2026-12-06 with different
+contents (sha256 `43b3299...` then `678fc13...`), which made "is this the build I already
+uploaded?" unanswerable from the station. Recorded as `docs/decisions.md` D-015.
+
+**And it happened again the next day**, to 1.5.0, which also left this machine twice
+(`986c0ac...`, then `e4ce680...` after a one-line fix to a tooltip). The lesson is narrower
+than "bump the version": a build only leaves as a file in `~/Downloads`, so **bump before
+copying it there, every time, however small the change** -- not when the work feels
+finished. Neither 1.5.0 nor 1.5.1 was ever flashed; 1.6.0 is the first image after 1.4.1
+that the station will see.
+
 ## Build / test commands
 
 ```bash
@@ -399,6 +500,7 @@ g++ -std=c++17 -O2 -I../src test_trends.cpp ../src/trends.cpp ../src/pain.cpp -o
 firmware/test/host/build.sh             # writes firmware/test/host/out/*.png
 
 # Web UI against synthetic data
+python3 firmware/test/web/check_page.py         # static checks; no Node needed
 python3 firmware/test/web/mock_server.py 8765   # open http://localhost:8765
 python3 firmware/test/web/shoot.py http://127.0.0.1:8765/ /tmp/shots   # Playwright screenshots
 
@@ -439,6 +541,78 @@ python3 tools/analyze.py pain.csv pressure.csv --utc-offset -7 --plot chart.png
   the left edge is the battery socket, not USB-C. The only thing that distinguishes the
   USB-C receptacle in their model is the 4.6 x 6.7 x 0.7 tongue inside it. Picking by
   size or by "it must be the obvious one" cost a 6 hour print on 2026-12-05.
+- **`ESP_ERR_INVALID_STATE` (259) out of the Arduino I2C HAL is a NACK**, i.e. nobody
+  answered. It is not a driver bug and not a repeated-start problem -- see the first
+  flash notes above for the line of IDF that produces it. `board::begin()` scans the bus
+  at boot and prints the addresses that answered; read that line before theorising.
+- **`esptool verify_flash 0x0 firmware.factory.bin` always fails on a board that has
+  run.** The merged factory image is 0xFF across the gaps between its four sections, and
+  two of those gaps are real partitions: `nvs` at 0x9000 and `otadata` at 0xE000, which
+  the firmware writes itself (settings, and marking the OTA slot valid after 60 s). A
+  board flashed perfectly reports ~2,100 differing bytes there. Only the app region
+  matters: check that `--diff` lists nothing at or above **0x10000**. Confirmed
+  2026-12-05 while chasing whether the board was really flashed -- it was.
+- **Never timestamp anything, or compute an age, before NTP has landed.** `time()` starts
+  at the epoch on an ESP32, so a forecast stamped then and compared against a real clock
+  later reads as **"Offline 20793 days"** -- which is what the station displayed on
+  2026-12-05, running across the pressure value beside it. `weather.cpp` now leaves
+  `fetched` at 0 when the clock is not real and the UI shows no age for an unknown fetch
+  time. The one definition is `timing::CLOCK_SANE_S` in `config.h`; `net.cpp` already had
+  this guard for sensor logging and now shares the constant. Any new "x ago" display
+  needs the same two checks: is *now* real, and is the *stored* time real.
+- **The three big fonts carry no letters.** `gen_fonts.sh` subsets `atk_b131`, `atk_b50`
+  and `atk_b38` to digits (plus a hyphen, period, degree sign) because their jobs are the
+  temperature, the pressure value and the pain numerals. Draw a word in any of them and
+  every letter is a missing-glyph box. `atk_b31` is the largest face with full ASCII. The
+  boot wordmark hit this and is now artwork (`tools/gen_wordmark.py`), which is what a
+  logo should be anyway. Check the coverage before using a big font for text: parse the
+  `cmap` table of the `.font` file rather than trusting the generator script.
+- **Anything the boot screen or the fault screen draws needs a host render to be
+  checked.** Until 2026-12-05 `test/host/build.sh` did not compile `ui_boot.cpp` and
+  `render.cpp` never called `show_boot()`, so the boot screen had never been drawn by any
+  check -- which is how a wordmark made entirely of boxes survived to the first hardware
+  boot. It now writes `out/0_boot.png` every run. `ui_fault.cpp` still has no render.
+- **Never flash `firmware.factory.bin` at 0x0 to update a station in service.** The
+  merged factory image is contiguous from 0x0 to about 0x1B75D0, and `nvs` sits at
+  0x9000..0xE000 *inside* that span as 0xFF padding -- so writing it wipes Wi-Fi, the
+  location and the maintenance password and drops the unit back into the first-time
+  wizard. It cost the user their setup on 2026-12-05. Use `tools/flash.sh` (app only, at
+  0x10000) or `pio run -t upload`, which writes the four images at their separate offsets
+  and never touches 0x9000. `tools/flash.sh --factory` is the deliberate clean install
+  and asks for confirmation. Logged data is never at risk either way: it lives on the
+  card, and the image ends well below `spiffs` at 0x3D0000.
+- **Do not format an SD card through udisks on this machine.**
+  `org.freedesktop.UDisks2.Block.Format` dies with `Error synchronizing after initial
+  wipe: Timed out waiting for object` -- for a `dos` partition table and for a plain
+  `vfat` filesystem alike, so it fails at the wipe step before writing anything -- and
+  leaves a phantom partition node that survives physically reinserting the card. That
+  looks exactly like a card which reports writes as successful without storing them, and
+  on 2026-12-05 it cost an hour chasing a counterfeit-card theory about a perfectly good
+  card. Partition and format it with `sfdisk` + `mkfs.vfat` under sudo, or in whatever
+  GUI tool is to hand, then let udisks only mount it.
+- **PlatformIO Core 6.2.0.post1 cannot install the pioarduino platform.** pio's own
+  semver parser reads `6.2.0.post1` as `6.2.0-post.1`, which is a *pre-release* of
+  6.2.0 and therefore fails the platform's `engines: platformio >=6.2.0`. It also
+  uninstalls the working platform on the way to failing. Fix:
+  `~/.platformio/penv/bin/pip install "platformio==6.2.0"`.
+- **`esp_app_get_description()` does not describe *your* build on Arduino-ESP32.** The
+  app descriptor at offset 0x20 of `firmware.bin` reads
+  `project_name "arduino-lib-builder"`, `version "6671d0b"`, `date "Sep 16 2026"` -- it
+  is stamped when Espressif built the prebuilt core libraries, not when you linked. Used
+  as a build date it displays a confident lie. `FW_BUILD` in `platformio.ini` carries the
+  release date instead, bumped with `FW_VERSION`. `__DATE__` is no better: an incremental
+  build need not recompile the file holding it. `$UNIX_TIME` in a build flag does work
+  but changes every second, so every build becomes a full rebuild. Found by parsing the
+  binary rather than trusting the call.
+- **`firmware/test/web/mock_server.py` and `shoot.py` need Node**, because Playwright's
+  driver is a Node process, and Node is not installed on this machine (the same reason
+  `lv_font_conv` is unavailable, D-010). The mock server itself runs fine and serves the
+  real `web_page.h`, so the page can be checked by fetching it and asserting on the
+  markup and on `/api/status`; the page's own JavaScript cannot be executed here.
+  `check_page.py` is what there is instead: unique ids, every `$('#x')` resolving, nav
+  tabs matching sections, bracket balance in the script, and every `/api` and `/export`
+  path the page uses being routed in `web.cpp`. It has caught a deliberately broken
+  brace; it cannot catch a type error or a wrong value.
 - The PlatformIO registry was blocked in the original sandbox, so libraries come from
   GitHub URLs in platformio.ini (LVGL v8.3.11, ArduinoJson v7.4.2). That works anywhere.
 

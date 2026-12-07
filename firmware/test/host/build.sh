@@ -16,7 +16,8 @@ for c in $(find $LV/src -name '*.c'); do
 done
 wait
 g++ -std=c++17 $CF -include Arduino.h render.cpp stubs.cpp lv_fs_host.cpp \
-    ../../src/assets.cpp ../../src/ui_main.cpp ../../src/ui_setup.cpp "${objs[@]}" -o render
+    ../../src/assets.cpp ../../src/ui_main.cpp ../../src/ui_setup.cpp \
+    ../../src/ui_boot.cpp "${objs[@]}" -o render
 ./render
 python3 -c "
 from PIL import Image; import glob

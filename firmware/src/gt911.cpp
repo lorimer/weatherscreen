@@ -11,13 +11,43 @@ namespace {
 constexpr uint16_t REG_POINT_INFO = 0x814E;
 constexpr uint16_t REG_FIRST_POINT = 0x814F;
 
+// A controller that does not answer must not be polled at the LVGL input rate. An
+// unseated touch flex cable on the bench produced two error lines every 23 ms -- 80 a
+// second, for ever -- which buries every other message in the log and burns the UART.
+// After a few consecutive failures, retry once a second and say so exactly once.
+// (On IDF 5 a plain NACK arrives as ESP_ERR_INVALID_STATE, logged by the Arduino HAL at
+// error level, so there is no way to silence it other than not making the call.)
+struct {
+  uint16_t fails = 0;
+  uint32_t next_try = 0;
+  bool announced = false;
+} absent;
+constexpr uint16_t ABSENT_AFTER = 8;
+constexpr uint32_t ABSENT_RETRY_MS = 1000;
+
 bool read_regs(uint16_t reg, uint8_t* buf, size_t n) {
+  if (absent.fails >= ABSENT_AFTER) {
+    const uint32_t now = millis();
+    if ((int32_t)(now - absent.next_try) < 0) return false;
+    absent.next_try = now + ABSENT_RETRY_MS;
+  }
   Wire.beginTransmission(GT911_ADDR);
   Wire.write(reg >> 8);
   Wire.write(reg & 0xFF);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((int)GT911_ADDR, (int)n) != (int)n) return false;
+  if (Wire.endTransmission(false) != 0 ||
+      Wire.requestFrom((int)GT911_ADDR, (int)n) != (int)n) {
+    if (absent.fails < ABSENT_AFTER) ++absent.fails;
+    if (absent.fails >= ABSENT_AFTER && !absent.announced) {
+      absent.announced = true;
+      log_e("gt911: no answer at 0x%02X -- touch is dead; check the flex cable", GT911_ADDR);
+    }
+    return false;
+  }
   for (size_t i = 0; i < n; ++i) buf[i] = Wire.read();
+  if (absent.fails) {  // it came back
+    absent.fails = 0;
+    if (absent.announced) { absent.announced = false; log_w("gt911: touch is answering again"); }
+  }
   return true;
 }
 

@@ -87,6 +87,27 @@ void reset_panel_and_touch() {
   pca_set_mode(ioex::PIN_TOUCH_INT, true);  // hand the line back to the controller
 }
 
+// Logs every address that answers. A zero-length transaction becomes i2c_master_probe(),
+// which reports a missing device quietly, so this does not flood the log the way a
+// register read does. Worth keeping: on IDF 5 a NACK surfaces as ESP_ERR_INVALID_STATE
+// (259), which reads like a driver fault rather than "nothing is there", and the first
+// bring-up session was spent chasing that. This line says what is actually on the bus.
+void scan_i2c() {
+  char found[64] = {0};
+  int n = 0, len = 0;
+  for (uint8_t a = 0x08; a < 0x78; ++a) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) {
+      ++n;
+      if (len < (int)sizeof(found) - 6) len += snprintf(found + len, sizeof(found) - len, " 0x%02X", a);
+    }
+  }
+  // Serial, not log_i: the build runs at CORE_DEBUG_LEVEL=2 (warn), and this one
+  // line at boot is worth printing without turning warn-level logging on.
+  if (n) Serial.printf("i2c: %d device(s) answered:%s\n", n, found);
+  else Serial.printf("i2c: NOTHING on the bus (SDA %d, SCL %d)\n", pins::I2C_SDA, pins::I2C_SCL);
+}
+
 void touch_read_cb(lv_indev_drv_t*, lv_indev_data_t* data) { gt911::poll(data, flipped); }
 
 // ---------------------------------------------------------------- LCD
@@ -148,6 +169,7 @@ bool begin() {
   Wire.setTimeOut(50);
 
   reset_panel_and_touch();
+  scan_i2c();
 
   if (!lcd_init()) {
     log_e("LCD init failed");
@@ -223,6 +245,13 @@ void lvgl_tick() {
     lv_timer_handler();
     lvgl_unlock();
   }
+}
+
+const uint16_t* frame_buffer() {
+  if (!panel) return nullptr;
+  void* fb = nullptr;
+  if (esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb) != ESP_OK) return nullptr;
+  return (const uint16_t*)fb;
 }
 
 uint32_t touches_accepted() { return gt911::accepted(); }
